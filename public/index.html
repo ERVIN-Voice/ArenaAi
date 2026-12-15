@@ -178,13 +178,132 @@
     }
   }
 </style>
+<style>
+  #menu {
+    background:
+      linear-gradient(90deg, #060c13ee, #0b121bb0 32%, transparent 83%),
+      linear-gradient(transparent 55%, #060b11d9),
+      var(--cover, url(dusk.jpg)) center/cover;
+    overflow: auto;
+  }
+  #menu main {
+    width: min(440px, 88vw);
+    top: 50%;
+    transform: translateY(-50%);
+  }
+  #menu h1 {
+    font-size: min(10vw, 14vh, 112px);
+    margin: 1.8vh 0 3vh;
+  }
+  #mapCards {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 9px;
+    margin-bottom: 15px;
+  }
+  #menu .mapCard {
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    background-size: cover;
+    background-position: center;
+    height: clamp(54px, 11vh, 95px);
+    padding: 9px;
+    letter-spacing: 0;
+    font-size: 14px;
+    border-radius: 4px;
+    box-shadow: 0 3px 16px #0005;
+  }
+  .mapCard span {
+    font-size: 11px;
+    color: #ccd2d6;
+  }
+  .mapCard[aria-pressed="true"] {
+    outline: 2px solid #ffb344;
+    outline-offset: -2px;
+    color: #ffb344;
+  }
+  #menu #lobby {
+    width: 100%;
+  }
+  #teams {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  #teams #go {
+    grid-column: span 2;
+    margin: 0;
+  }
+  #menu button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  @media (max-height: 650px) {
+    #menu header,
+    #menu footer {
+      height: 10vh;
+    }
+    #menu h1 {
+      font-size: 10vh;
+      margin: 1.3vh 0 2vh;
+    }
+    #mapCards {
+      margin-bottom: 8px;
+    }
+    #menu #go,
+    #menu button,
+    #lobby > * {
+      padding: 10px;
+    }
+    #menu #rulesHint {
+      margin: 6px 0 10px;
+    }
+  }
+  @media (max-width: 600px) {
+    #menu main {
+      width: 88vw;
+    }
+    #menu h1 {
+      font-size: 16vw;
+    }
+    #menu .mapCard {
+      font-size: 12px;
+      padding: 6px;
+    }
+    #menu footer {
+      font-size: 0;
+    }
+    #menu footer button {
+      padding: 10px;
+      font-size: 11px;
+    }
+    #menu #teams button {
+      padding: 14px 7px;
+      font-size: 12px;
+    }
+  }
+  @media (max-height: 430px) {
+    #menu main {
+      position: relative;
+      top: 0;
+      transform: none;
+      margin: 15px 0;
+    }
+    #menu footer {
+      position: relative;
+      height: 52px;
+    }
+  }
+</style>
 <div id="menu">
   <header>
     <strong>RIFT</strong><span id="statusText">●　 ЛОКАЛЬНАЯ СЕТЬ</span>
   </header>
   <main>
-    <small>━━　 КАРТА 01　 /　 САХАРА</small>
-    <h1>БАРХАН</h1>
+    <small id="mapRegion"></small>
+    <h1 id="mapTitle">БАРХАН</h1>
+    <div id="mapCards" aria-label="Карта"></div>
     <div id="lobby">
       <input
         id="nick"
@@ -195,7 +314,7 @@
       /><select id="modePick" aria-label="Режим игры"></select>
     </div>
     <p id="rulesHint"></p>
-    <div style="display: inline-block">
+    <div id="teams">
       <button class="active" id="atk">◈　АТАКА</button>
       <button id="def">⬡　ЗАЩИТА</button
       ><button id="go">ИГРАТЬ <span style="float: right">⟶</span></button>
@@ -203,7 +322,7 @@
   </main>
   <footer>
     <button onclick="helpBox.showModal()">⌨　 УПРАВЛЕНИЕ</button
-    ><button id="inspect">◈　 БОЙЦЫ</button> RIFT　 /　 LAN BUILD 10
+    ><button id="inspect">◈　 БОЙЦЫ</button> RIFT　 /　 LAN BUILD 11
   </footer>
 </div>
 <style>
@@ -298,15 +417,12 @@
   WASD — движение · Пробел — прыжок<br />Мышь — обзор · ЛКМ — огонь · R —
   перезарядка<br />Удерживайте E 3 секунды на A/B для установки<br />или рядом с
   зарядом для обезвреживания.<br />Esc / P — меню паузы · M — выйти в меню<br />B
-  — закупка · 1/2 — смена · Tab — счёт<br />Shift — тихий шаг · C — присесть · F
-  — качество<br />3 — клинок · 4 — импульс · 5 — модуль<br />G — сброс · E —
-  подбор · ПКМ — оптика «Зенита»<br />← / → — сменить союзника при наблюдении<br />I
-  — удерживайте для осмотра предмета<br />W + Пробел у ящика — перелезть · W + C
-  — подкат<br />В воздухе у стены нажмите Пробел ещё раз для отскока.<br /><button
-    onclick="helpBox.close()"
-  >
-    Закрыть
-  </button>
+  — закупка · 1/2 — смена · Tab — счёт · Q — карта<br />Shift — тихий шаг · C —
+  присесть · F — качество<br />3 — клинок · 4 — импульс · 5 — модуль<br />G —
+  сброс · E — подбор · ПКМ — оптика «Зенита»<br />← / → — сменить союзника при
+  наблюдении<br />I — удерживайте для осмотра предмета<br />W + Пробел у ящика —
+  перелезть · W + C — подкат<br />В воздухе у стены нажмите Пробел ещё раз для
+  отскока.<br /><button onclick="helpBox.close()">Закрыть</button>
 </dialog>
 <style>
   #panel,
@@ -528,7 +644,17 @@
 </style>
 <div id="cross">+</div>
 <div id="stats"></div>
-<canvas id="radar" width="160" height="160"></canvas>
+<style>
+  #radar.expanded {
+    width: 70vmin;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 1;
+    box-shadow: 0 0 0 100vmax #08101c88;
+    pointer-events: none;
+  }</style
+><canvas id="radar" width="160" height="160"></canvas>
 <style>
   #showroom {
     --accent: #ffab38;

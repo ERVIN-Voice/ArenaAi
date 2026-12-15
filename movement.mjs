@@ -1,11 +1,11 @@
-import { walls, clear } from "./public/map.js";
+import { arenas } from "./public/map.js";
 const motion = new WeakMap();
 export function resetMotion(p) {
   motion.set(p, { cool: 0, push: 0 });
   p.move = "";
   p.v = 0;
 }
-function vaultPath(p, dx, dz) {
+function vaultPath(p, dx, dz, walls) {
   // Sweep the complete path, accepting one crate and a clear landing only.
   let obstacle;
   for (let n = 1; n <= 60; n++) {
@@ -38,7 +38,7 @@ function vaultPath(p, dx, dz) {
   }
   return null;
 }
-export function advance(p, keys) {
+export function advance(p, keys, { walls, clear } = arenas.medina) {
   if (!motion.has(p)) resetMotion(p);
   const m = motion.get(p),
     jump = keys.includes(" "),
@@ -52,7 +52,7 @@ export function advance(p, keys) {
   const c = Math.cos(p.a),
     s = Math.sin(p.a);
   if (pressed && forward && !p.y && !crouch && !p.bot)
-    m.vault = vaultPath(p, -s, -c);
+    m.vault = vaultPath(p, -s, -c, walls);
   if (m.vault) {
     const v = m.vault,
       t = ++v.step / 18,

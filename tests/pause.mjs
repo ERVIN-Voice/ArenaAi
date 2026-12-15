@@ -45,3 +45,31 @@ test(
     await until((d) => !d.paused);
   },
 );
+test(
+  "LAN lobby isolates maps and modes and reports only humans",
+  { timeout: 10000 },
+  async (t) => {
+    const server = spawn(process.execPath, ["game.mjs"], {
+      env: { ...process.env, PORT: "0" },
+    });
+    t.after(() => server.kill());
+    const [out] = await once(server.stdout, "data");
+    const host = `127.0.0.1:${Number(out.toString().trim())}`;
+    for (const map of ["medina", "tide", "polar"])
+      for (const mode of ["classic", "control", "elimination"]) {
+        const ws = new WebSocket(`ws://${host}/?map=${map}&mode=${mode}`);
+        t.after(() => ws.terminate());
+        await once(ws, "open");
+        ws.send(JSON.stringify({ team: 1 }));
+        await once(ws, "message");
+        const [data] = await once(ws, "message");
+        const snapshot = JSON.parse(data);
+        assert.equal(snapshot.map, map);
+        assert.equal(snapshot.mode, mode);
+        assert.equal(snapshot.players.filter((p) => !p.bot).length, 1);
+      }
+    const counts = await (await fetch(`http://${host}/rooms`)).json();
+    assert.equal(Object.keys(counts).length, 9);
+    for (const teams of Object.values(counts)) assert.deepEqual(teams, [0, 1]);
+  },
+);

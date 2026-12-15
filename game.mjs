@@ -11,9 +11,18 @@ import {
 import { createServer } from "node:http";
 import { readFile } from "node:fs";
 import { WebSocketServer } from "ws";
-import { clear } from "./public/map.js";
+import { arenas } from "./public/map.js";
 const http = createServer((q, r) => {
   let f = q.url.split("?")[0].slice(1) || "index.html";
+  if (f === "rooms") {
+    r.setHeader("Cache-Control", "no-store");
+    r.setHeader("Content-Type", "application/json");
+    return r.end(
+      JSON.stringify(
+        Object.fromEntries([...rooms].map(([id, room]) => [id, room.count()])),
+      ),
+    );
+  }
   if (
     ![
       "index.html",
@@ -21,6 +30,12 @@ const http = createServer((q, r) => {
       "rules.js",
       "art.js",
       "district.js",
+      "outposts.js",
+      "freight.jpg",
+      "lab.jpg",
+      "oldtown.jpg",
+      "polar.jpg",
+      "tide.jpg",
       "operators.js",
       "ragdoll.js",
       "cargo.jpg",
@@ -57,14 +72,21 @@ const net = new WebSocketServer({ server: http, maxPayload: 1024 });
 http.listen(Number(process.env.PORT || 3000), "0.0.0.0", () => {
   if (process.env.PORT === "0") console.log(http.address().port);
 });
-const rooms = new Map(
-  Object.keys(modes).map((mode) => [mode, createRoom(mode)]),
-);
+const rooms = new Map();
 net.on("connection", (ws, req) => {
-  const mode = new URL(req.url, "http://game").searchParams.get("mode");
-  (rooms.get(mode) || rooms.get("classic"))(ws);
+  const params = new URLSearchParams(req.url.split("?")[1]);
+  const mode = Object.hasOwn(modes, params.get("mode"))
+    ? params.get("mode")
+    : "classic";
+  const arena = Object.hasOwn(arenas, params.get("map"))
+    ? arenas[params.get("map")]
+    : arenas.medina;
+  const id = arena.id + ":" + mode;
+  if (!rooms.has(id)) rooms.set(id, createRoom(mode, arena));
+  rooms.get(id).connect(ws);
 });
-function createRoom(mode) {
+function createRoom(mode, arena) {
+  const { clear } = arena;
   const rules = modes[mode],
     classic = mode === "classic",
     control = mode === "control",
@@ -284,10 +306,10 @@ function createRoom(mode) {
         pitch = i.pitch || 0,
         fire = i.fire;
       if (p.bot) {
-        ({ keys, fire, pitch } = think(p, players, bomb, round, mode));
+        ({ keys, fire, pitch } = think(p, players, bomb, round, mode, arena));
       } else p.a = i.a || 0;
       p.look = +Math.max(-1.45, Math.min(1.45, pitch)).toFixed(3);
-      advance(p, keys);
+      advance(p, keys, arena);
       const s = Math.sin(p.a),
         c = Math.cos(p.a);
       if (p.move === "vault") {
@@ -343,6 +365,7 @@ function createRoom(mode) {
             const [q, d] = target(
               w === 6 ? { ...p, a: p.a + (j - 3.5) * 0.017 } : p,
               players,
+              arena,
             );
             if (!q || (w === 9 && d > 1.8)) continue;
             const y = (p.duck ? 1.08 : 1.55) + p.y + d * Math.tan(pitch) - q.y,
@@ -360,7 +383,7 @@ function createRoom(mode) {
           }
         }
       }
-      let site = Math.hypot(Math.abs(p.x) - 20, p.z + 10) < 4;
+      let site = arena.sites.some((s) => Math.hypot(s.x - p.x, s.z - p.z) < 4);
       if (
         classic &&
         keys.includes("e") &&
@@ -421,6 +444,7 @@ function createRoom(mode) {
     }));
     let data = JSON.stringify({
       players: visible,
+      map: arena.id,
       paused,
       mode,
       held: held.map((n) => Math.floor(n / 20)),
@@ -439,5 +463,9 @@ function createRoom(mode) {
       if (w.p && w.readyState === 1 && w.bufferedAmount < 8192) w.send(data);
   }, 50);
 
-  return connect;
+  return {
+    connect,
+    count: () =>
+      [0, 1].map((t) => players.filter((p) => p.t === t && !p.bot).length),
+  };
 }

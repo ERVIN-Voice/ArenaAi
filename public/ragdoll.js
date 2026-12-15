@@ -5,7 +5,7 @@ import { walls } from "./map.js";
 // A fixed-step Verlet skeleton. Render meshes borrow the team's cached geometry.
 const active = [];
 const delta = new T.Vector3();
-export function fall(scene, player, now) {
+export function fall(scene, player, now, geometry = walls) {
   const actor = createOperatorMesh(player.t),
     r = actor.userData;
   pose(actor, now, player);
@@ -72,7 +72,15 @@ export function fall(scene, player, now) {
   link(hips[0], shoulders[1]);
   link(hips[1], shoulders[0]);
   for (const { mesh } of bones) group.add(mesh);
-  active.push({ points, links, bones, group, start: now, elapsed: 0 });
+  active.push({
+    geometry,
+    points,
+    links,
+    bones,
+    group,
+    start: now,
+    elapsed: 0,
+  });
 }
 function step(d) {
   for (const { pos, prev } of d.points) {
@@ -90,7 +98,7 @@ function step(d) {
     }
     for (const { pos, prev, radius } of d.points) {
       let floor = radius;
-      for (const [x, z, w, l, h] of walls) {
+      for (const [x, z, w, l, h] of d.geometry) {
         const dx = pos.x - x,
           dz = pos.z - z,
           px = w * 0.5 + radius - Math.abs(dx),

@@ -1,4 +1,4 @@
-import { walls } from "./map.js";
+import { arenas } from "./map.js";
 export const shop = [
   { name: "Искра", price: 0, size: 12, damage: 23, delay: 5 },
   { name: "Вектор", price: 1200, size: 24, damage: 19, delay: 2 },
@@ -55,13 +55,7 @@ export function buy(p, n) {
   return true;
 }
 // Precompute wall bounds once; test the ray against each rectangle, not every step.
-const bounds = walls.map(([x, z, w, d]) => [
-  x - w / 2,
-  x + w / 2,
-  z - d / 2,
-  z + d / 2,
-]);
-export function target(p, players) {
+export function target(p, players, { bounds } = arenas.medina) {
   const dx = -Math.sin(p.a),
     dz = -Math.cos(p.a);
   let hit,

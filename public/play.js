@@ -78,7 +78,8 @@ function text(node, s) {
   if (node.textContent !== s) node.textContent = s;
 }
 import * as T from "./three.module.js";
-import { walls, clear } from "./map.js";
+import { arenas } from "./map.js";
+import { outpost } from "./outposts.js";
 let team = 0,
   ws,
   id,
@@ -100,18 +101,78 @@ let mode = "classic",
   ring,
   display,
   lastSecond;
+let arena = arenas.medina,
+  weather,
+  counts = {};
+const tiles = Object.values(arenas).map((level, i) => {
+  const card = document.createElement("button");
+  card.type = "button";
+  card.className = "mapCard";
+  card.style.backgroundImage = `linear-gradient(transparent,#080f18ed),url(${level.id === "medina" ? "oldtown" : level.id}.jpg)`;
+  card.innerHTML = `<b>${level.title}</b><span></span>`;
+  card.onclick = () => selectMap(level);
+  mapCards.append(card);
+  return { card, level, index: i + 1 };
+});
+function refreshRooms() {
+  for (const { card, level } of tiles) {
+    const [a, b] = counts[level.id + ":" + mode] || [0, 0];
+    text(card.lastElementChild, `${a + b}/6`);
+  }
+  const [a, b] = counts[arena.id + ":" + mode] || [0, 0];
+  atk.disabled = a >= 3;
+  def.disabled = b >= 3;
+  go.disabled = a + b >= 6;
+  if (!go.disabled && (team ? def : atk).disabled) (team ? atk : def).click();
+  text(
+    statusText,
+    go.disabled ? "КОМНАТА ЗАПОЛНЕНА" : `●　 LAN　 /　 ${a + b} ИЗ 6 В ИГРЕ`,
+  );
+}
+function selectMap(level) {
+  arena = level;
+  for (const { card, level: other, index } of tiles) {
+    const selected = level === other;
+    card.setAttribute("aria-pressed", selected);
+    if (selected)
+      text(mapRegion, `━━　 0${index}　/　${level.region.toUpperCase()}`);
+  }
+  text(mapTitle, level.title.toUpperCase());
+  menu.style.setProperty(
+    "--cover",
+    `url(${level.id === "medina" ? "dusk" : level.id}.jpg)`,
+  );
+  refreshRooms();
+}
+async function pollRooms() {
+  if (ws) return;
+  try {
+    const result = await fetch("./rooms");
+    if (result.ok && !ws) {
+      counts = await result.json();
+      if (!ws) refreshRooms();
+    }
+  } catch {}
+  if (!ws) setTimeout(pollRooms, 3500);
+}
+
 for (const [value, info] of Object.entries(modes))
   modePick.add(new Option(info.title, value));
 try {
+  const level = localStorage.getItem("rift.map");
+  if (Object.hasOwn(arenas, level)) arena = arenas[level];
   nick.value = localStorage.getItem("rift.name") || "";
   const saved = localStorage.getItem("rift.mode");
   if (Object.hasOwn(modes, saved)) modePick.value = saved;
 } catch {}
 modePick.onchange = () => {
   mode = modePick.value;
+  refreshRooms();
   text(rulesHint, "3 × 3　/　" + modes[mode].hint);
 };
 modePick.onchange();
+selectMap(arena);
+pollRooms();
 function label(name) {
   const c = document.createElement("canvas");
   c.width = 384;
@@ -181,7 +242,8 @@ function init() {
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.normalBias = 0.025;
   scene.add(sun);
-  district(scene, box, mode === "classic");
+  if (arena.id === "medina") district(scene, box, mode === "classic");
+  else weather = outpost(scene, box, arena, mode === "classic", sun);
   if (mode === "control") {
     ring = new T.Mesh(
       new T.RingGeometry(zone.r - 0.18, zone.r, 64),
@@ -225,7 +287,10 @@ function burst(p) {
   const start = eye.clone().addScaledVector(dir, 0.6);
   start.y -= 0.2;
   let range = 1;
-  while (range < 55 && clear(eye.x + dir.x * range, eye.z + dir.z * range, 0))
+  while (
+    range < 55 &&
+    arena.clear(eye.x + dir.x * range, eye.z + dir.z * range, 0)
+  )
     range += 0.2;
   const end = eye.addScaledVector(dir, range);
   const ray = new T.Line(
@@ -321,7 +386,7 @@ syncOptions();
 function pauseInfo(data) {
   text(
     pauseRound,
-    `RIFT   /   ${modes[mode].title.toUpperCase()}   ·   РАУНД ${data.round}`,
+    `${arena.title.toUpperCase()}   /   ${modes[mode].title.toUpperCase()}   ·   РАУНД ${data.round}`,
   );
   text(
     pauseNote,
@@ -452,19 +517,21 @@ function draw(t) {
   animateFalls(t);
   drawItems();
   updateEffects(t);
+  const expanded = keys.has("map") && !shopping && !board;
+  radar.classList.toggle("expanded", expanded);
   let g = radar.getContext("2d");
   g.clearRect(0, 0, 160, 160);
   g.fillStyle = "#101920de";
   g.fillRect(0, 0, 160, 160);
   g.fillStyle = "#847d71";
-  for (let [x, z, w, d] of walls)
+  for (let [x, z, w, d] of arena.walls)
     g.fillRect(80 + (x - w / 2) * 3, 80 + (z - d / 2) * 3, w * 3, d * 3);
   if (mode === "classic") {
     g.fillStyle = "orange";
     g.font = "bold 15px Arial";
-    g.fillText("A", 15, 55);
+    g.fillText("A", 75 + arena.sites[0].x * 3, 85 + arena.sites[0].z * 3);
     g.fillStyle = "#60dce3";
-    g.fillText("B", 135, 55);
+    g.fillText("B", 75 + arena.sites[1].x * 3, 85 + arena.sites[1].z * 3);
   } else if (ring) {
     const color = ["#ffa834", "#39cdfa"][state.owner] || "#ffffff";
     ring.material.color.set(color);
@@ -500,6 +567,15 @@ function draw(t) {
     if (p.t === team) {
       g.fillStyle = p === eye ? "lime" : "cyan";
       g.fillRect(77 + 3 * p.x, 77 + 3 * p.z, 6, 6);
+      if (expanded) {
+        g.font = "bold 6px Arial";
+        g.fillText(
+          p.name,
+          Math.max(1, Math.min(115, 75 + p.x * 3)),
+          p.z < -19 ? 90 + p.z * 3 : 75 + p.z * 3,
+          43,
+        );
+      }
     }
     if (p === eye) continue;
     let m = models[p.id];
@@ -598,11 +674,13 @@ function draw(t) {
     !!shop[eye.weapon].damage &&
     eye.weapon !== 9;
   gun.visible = !!eye.h && !zoom;
+  weather?.(t, low);
   renderer.render(scene, cam);
 }
 go.onclick = () => {
   if (ws) return;
   try {
+    localStorage.setItem("rift.map", arena.id);
     localStorage.setItem("rift.name", nick.value.trim());
     localStorage.setItem("rift.mode", mode);
   } catch {}
@@ -619,7 +697,9 @@ go.onclick = () => {
     (location.protocol === "https:" ? "wss" : "ws") +
       "://" +
       location.host +
-      "/?mode=" +
+      "/?map=" +
+      arena.id +
+      "&mode=" +
       mode,
   );
   a = team ? Math.PI : 0;
@@ -699,7 +779,7 @@ go.onclick = () => {
       for (const q of data.players) {
         const old = state.players.find((o) => o.id === q.id);
         if (old?.h && !q.h && state.round === data.round)
-          fall(scene, old, performance.now());
+          fall(scene, old, performance.now(), arena.walls);
         if (old && old.shot !== q.shot) burst(q);
       }
     state = data;
@@ -746,6 +826,7 @@ go.onclick = () => {
   };
 };
 const binding = {
+  KeyQ: "map",
   KeyI: "i",
   KeyW: "w",
   KeyS: "s",
@@ -844,7 +925,7 @@ setInterval(() => {
   let input = JSON.stringify({
     a,
     pitch,
-    keys: [...keys].filter((k) => k !== "i").join(""),
+    keys: [...keys].filter((k) => k !== "i" && k !== "map").join(""),
     fire: fire && !shopping,
   });
   if (input !== previousInput) {

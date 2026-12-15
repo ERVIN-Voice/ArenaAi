@@ -138,3 +138,18 @@ test("new shop slots coexist and cannot buy reserved items", () => {
   assert.ok(!buy(p, 9));
   assert.ok(!buy(p, 10));
 });
+import { arenas } from "../public/map.js";
+for (const arena of Object.values(arenas))
+  test(`${arena.title}: paths connect every spawn to both sites, flanks and centre`, () => {
+    for (const z of [-22, 22])
+      for (const x of [-2, 0, 2]) {
+        assert.ok(arena.clear(x, z));
+        for (const goal of [...arena.sites, ...arena.lanes, { x: 1, z: 0 }]) {
+          const path = route({ x, z }, goal, arena);
+          assert.ok(path.length);
+          assert.equal(path.at(-1).x, goal.x);
+          assert.equal(path.at(-1).z, goal.z);
+          assert.ok(path.every((n) => arena.clear(n.x, n.z)));
+        }
+      }
+  });

@@ -1,25 +1,32 @@
-import { clear } from "./public/map.js";
+import { arenas } from "./public/map.js";
 import { target } from "./public/rules.js";
 // Walkable cells and legal diagonal connections are shared across all agents.
-const cells = new Map();
-for (let x = -24; x <= 24; x++)
-  for (let z = -24; z <= 24; z++)
-    if (clear(x, z, 0.42)) cells.set(x * 64 + z, { x, z, links: [] });
-for (const cell of cells.values())
-  for (const dx of [-1, 0, 1])
-    for (const dz of [-1, 0, 1]) {
-      const { x, z } = cell,
-        next = cells.get((x + dx) * 64 + z + dz);
-      if (
-        next &&
-        cell !== next &&
-        clear(x + dx, z, 0.42) &&
-        clear(x, z + dz, 0.42)
-      )
-        cell.links.push(next);
-    }
+const graphs = new WeakMap();
+function graph(arena) {
+  if (graphs.has(arena)) return graphs.get(arena);
+  const { clear } = arena;
+  const cells = new Map();
+  for (let x = -24; x <= 24; x++)
+    for (let z = -24; z <= 24; z++)
+      if (clear(x, z, 0.42)) cells.set(x * 64 + z, { x, z, links: [] });
+  for (const cell of cells.values())
+    for (const dx of [-1, 0, 1])
+      for (const dz of [-1, 0, 1]) {
+        const { x, z } = cell,
+          next = cells.get((x + dx) * 64 + z + dz);
+        if (
+          next &&
+          cell !== next &&
+          clear(x + dx, z, 0.42) &&
+          clear(x, z + dz, 0.42)
+        )
+          cell.links.push(next);
+      }
+  graphs.set(arena, cells);
+  return cells;
+}
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-function nearest(p) {
+function nearest(p, cells) {
   const exact = cells.get(Math.round(p.x) * 64 + Math.round(p.z));
   if (exact) return exact;
   let best,
@@ -33,9 +40,10 @@ function nearest(p) {
   }
   return best;
 }
-export function route(start, goal) {
-  const first = nearest(start),
-    last = nearest(goal),
+export function route(start, goal, arena = arenas.medina) {
+  const cells = graph(arena);
+  const first = nearest(start, cells),
+    last = nearest(goal, cells),
     queue = [first],
     prev = new Map([[first, null]]);
   for (let i = 0; i < queue.length; i++) {
@@ -65,7 +73,14 @@ const bearing = (a, b) => Math.atan2(a.x - b.x, a.z - b.z);
 function turn(p, a) {
   p.a += Math.max(-0.15, Math.min(0.15, delta(a - p.a)));
 }
-export function think(p, players, bomb, round, mode = "classic") {
+export function think(
+  p,
+  players,
+  bomb,
+  round,
+  mode = "classic",
+  arena = arenas.medina,
+) {
   if (!minds.has(p))
     minds.set(p, {
       tick: 0,
@@ -82,7 +97,7 @@ export function think(p, players, bomb, round, mode = "classic") {
     let d = distance(p, q),
       angle = bearing(p, q);
     if (d >= closest || Math.abs(delta(angle - p.a)) > 1.12) continue;
-    if (target({ x: p.x, z: p.z, t: p.t, a: angle }, players)[0] === q) {
+    if (target({ x: p.x, z: p.z, t: p.t, a: angle }, players, arena)[0] === q) {
       seen = q;
       closest = d;
     }
@@ -114,9 +129,10 @@ export function think(p, players, bomb, round, mode = "classic") {
     };
   }
   m.focus = null;
-  let goal = bomb || { x: 20 * m.side, z: -10 };
+  let goal = bomb || arena.sites[+(m.side > 0)];
   if (!bomb && p.t && p.slot === 1) goal = { x: 0, z: -4 };
-  if (!bomb && !p.t && p.slot !== 1 && p.z > 4) goal = { x: 22 * m.side, z: 2 };
+  if (!bomb && !p.t && p.slot !== 1 && p.z > 4)
+    goal = arena.lanes[+(m.side > 0)];
   if (mode === "control") goal = { x: p.slot + 0.2, z: p.t ? -1 : 1 };
   if (mode === "elimination") goal = { x: 1, z: p.t ? 2 : -2 };
   if (!bomb && m.memory-- > 0) goal = m.last;
@@ -125,7 +141,7 @@ export function think(p, players, bomb, round, mode = "classic") {
     return { keys: "e", fire: false, pitch: 0 };
   }
   if (m.goal !== goal.x + ":" + goal.z || m.tick % 45 === 0) {
-    m.route = route(p, goal);
+    m.route = route(p, goal, arena);
     m.goal = goal.x + ":" + goal.z;
   }
   while (m.route.length && distance(p, m.route[0]) < 0.26) m.route.shift();
