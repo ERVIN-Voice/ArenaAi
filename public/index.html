@@ -152,7 +152,7 @@
   </main>
   <footer>
     <button onclick="helpBox.showModal()">⌨　 УПРАВЛЕНИЕ</button>RIFT　 /　 LAN
-    BUILD 03
+    BUILD 04
   </footer>
 </div>
 <dialog id="helpBox">
@@ -195,9 +195,26 @@
     display: none;
   }
   #stats {
-    font-size: 17px;
+    font-size: clamp(11px, 1.25vw, 16px);
+    left: 2%;
+    bottom: 3%;
+    padding: 11px 15px;
+    border-left: 3px solid #ffaf44;
+    background: linear-gradient(90deg, #0d171ef0, #0d171eaf);
+  }
+  #stats:empty,
+  #hud:empty {
+    display: none;
+  }
+  #radar {
+    width: clamp(90px, 21vmin, 165px);
+    border-radius: 6px;
   }
   #hud {
+    background: #10181ed9;
+    font-size: clamp(12px, 1.4vw, 18px);
+    padding: 9px 19px;
+    border-bottom: 2px solid #f4ae49;
     white-space: pre-line;
   }
 </style>

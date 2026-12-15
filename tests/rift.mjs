@@ -51,3 +51,17 @@ test("bots take time to acquire a visible opponent", () => {
   q.z = 22;
   assert.equal(think(bot, [bot, q], null, 1).fire, false);
 });
+
+test('Medina: spawn slots and side routes connect to the courtyards', () => {
+  for (const z of [-22, 22]) {
+    for (const x of [-2, 0, 2]) {
+      assert.ok(clear(x, z));
+      for (const side of [-1, 1]) {
+        const lane = { x: 22 * side, z: 2 };
+        assert.ok(clear(lane.x, lane.z));
+        assert.ok(route({ x, z }, lane).length);
+        assert.ok(route(lane, { x: 20 * side, z: -10 }).length);
+      }
+    }
+  }
+});
