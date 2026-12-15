@@ -1,6 +1,6 @@
 import { district } from "./district.js";
 import { createOperatorMesh, pose, setupShowroom } from "./operators.js";
-import { addGloves, buildModel } from "./art.js";
+import { addGloves, buildModel, previews, modelIds } from "./art.js";
 const views = [],
   loot = [],
   pulses = [];
@@ -145,24 +145,12 @@ function init() {
   batchMap();
   gun = new T.Group();
   cam.add(gun);
-  [
-    "pistol",
-    "m4a1",
-    "ak47",
-    null,
-    null,
-    "awp",
-    "nova",
-    "pistol",
-    "he",
-    "knife",
-    "c4",
-  ].forEach((kind, i) => {
-    if (!kind) return;
-    const m = (views[i] = buildModel(kind));
-    m.scale.setScalar(i === 7 ? 1.8 : 1.45);
+  for (const i of modelIds) {
+    const m = (views[i] = buildModel(i));
+    m.scale.setScalar(1.35);
     gun.add(m);
-  });
+  }
+  previews(renderer, views, buttons);
   addGloves(gun);
   gun.rotation.y = 0.19;
   flash = box(gun, 0, 0, -0.69, 0.08, 0.07, 0.16, 0xffac32);
@@ -307,6 +295,10 @@ function renderStore(p) {
     button.disabled = !!blocked || price > p.cash;
   });
 }
+let displayed = -1,
+  switched = 0,
+  inspection = 0,
+  prevFrame = 0;
 function draw(t) {
   requestAnimationFrame(draw);
   if (!me) return;
@@ -386,22 +378,41 @@ function draw(t) {
       sway * Math.sin(t * 0.02),
     (longView ? -0.47 : -0.36) + (performance.now() - last < 80 ? 0.026 : 0),
   );
-  views.forEach((m, i) => (m.visible = i === eye.weapon));
+  const dt = Math.min(0.1, (t - prevFrame) * 0.001);
+  prevFrame = t;
+  if (displayed !== eye.weapon) {
+    switched = t;
+    displayed = eye.weapon;
+    inspection = 0;
+  }
+  const lift = Math.pow(Math.max(0, 1 - (t - switched) / 270), 2);
   const zoom = scoped && eye.weapon === 5 && eye.h && !eye.reload;
+  const kick = eye === me ? Math.max(0, 1 - (t - last) / 135) : 0;
+  const inspect = eye === me && keys.has("i") && !fire && !eye.reload && !zoom;
+  inspection += ((inspect ? 1 : 0) - inspection) * (1 - Math.exp(-dt * 11));
+  const dip = eye.reload ? Math.sin((Math.PI * eye.reload) / 36) : 0;
+  gun.position.y -= 0.23 * lift + 0.115 * dip;
+  gun.position.y += 0.105 * inspection;
+  gun.position.x -= 0.047 * inspection;
+  gun.position.z -= 0.11 * inspection;
+  gun.rotation.set(
+    -0.64 * lift - 0.53 * dip + kick * (eye.weapon === 9 ? 0.67 : 0.055),
+    0.19 + inspection * 1.02,
+    0.4 * dip + 0.33 * lift - 0.28 * inspection,
+  );
+  views.forEach((m, i) => (m.visible = i === eye.weapon));
   if (cam.fov !== (zoom ? 27 : 76)) {
     cam.fov = zoom ? 27 : 76;
     cam.updateProjectionMatrix();
   }
   cross.classList.toggle("scope", !!zoom);
   text(cross, t < hitUntil ? "×" : "+");
-  gun.rotation.x = eye.reload
-    ? -0.7
-    : eye.weapon === 9 && t - last < 160
-      ? 0.5
-      : 0;
-  flash.position.z =
-    [-0.31, -0.67, -0.68, 0, 0, -0.88, -0.68, -0.35][eye.weapon] || -0.4;
-  flash.visible = eye === me && t - last < 48 && eye.weapon !== 9;
+  flash.position.set(
+    0,
+    0.022,
+    [-0.26, -0.59, -0.67, 0, 0, -0.82, -0.63, -0.34][eye.weapon] || -0.4,
+  );
+  flash.visible = eye === me && t - last < 48 && eye.weapon < 8;
   gun.visible = !!eye.h && !zoom;
   renderer.render(scene, cam);
 }
@@ -528,6 +539,7 @@ go.onclick = () => {
   };
 };
 const binding = {
+  KeyI: "i",
   KeyW: "w",
   KeyS: "s",
   KeyD: "d",
@@ -609,7 +621,7 @@ setInterval(() => {
   let input = JSON.stringify({
     a,
     pitch,
-    keys: [...keys].join(""),
+    keys: [...keys].filter((k) => k !== "i").join(""),
     fire: fire && !shopping,
   });
   if (input !== previousInput) {

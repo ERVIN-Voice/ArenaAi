@@ -20,195 +20,295 @@ export function addGloves(group) {
     oval(-0.016, -0.035 - i * 0.014, -0.065, 0.051, 0.012, 0.022, rubber);
   oval(-0.044, -0.031, 0.001, 0.017, 0.023, 0.061, cloth).rotation.x = -0.21;
 }
-var gunMetal = new THREE.MeshStandardMaterial({
-  color: 0x454b52,
-  roughness: 0.35,
-  metalness: 0.32,
+import { RoundedBoxGeometry } from "./geometries/RoundedBoxGeometry.js";
+import { mergeGeometries } from "./utils/BufferGeometryUtils.js";
+
+// Original arcade props. All sizes are local scene coordinates.
+const palettes = [
+  [0xfeb040, 0xffda85, 0x384658],
+  [0x13beb1, 0x8effe9, 0xe5e7dc],
+  [0xdf402a, 0xffad49, 0x566170],
+  null,
+  null,
+  [0x568cf1, 0x8cffff, 0xe1e8ec],
+  [0xb54ade, 0xff97ec, 0x555678],
+  [0xe4bd6c, 0xffedb0, 0x36313c],
+  [0xec6821, 0xffc540, 0x394451],
+  [0x15b6c8, 0x99ffff, 0xd9eaf2],
+  [0xdf512b, 0x68fec4, 0x414850],
+];
+const shell = new THREE.MeshStandardMaterial({
+  vertexColors: true,
+  roughness: 0.46,
+  metalness: 0.22,
 });
-var gunDark = new THREE.MeshStandardMaterial({
-  color: 0x111317,
-  roughness: 0.55,
-  metalness: 0.4,
-});
-var woodMat = new THREE.MeshStandardMaterial({
-  color: 0x6b3e26,
-  roughness: 0.7,
-});
-// A soft bevel catches the sun even when the face is almost edge-on.
-function finish(mesh, kind) {
-  const { width, height, depth } = mesh.geometry.parameters;
-  const radius = Math.min(width, height, depth) * 0.16;
-  const inner = new THREE.Vector3(width, height, depth)
-      .multiplyScalar(0.5)
-      .subScalar(radius),
-    min = inner.clone().negate();
-  const geometry = new THREE.BoxGeometry(width, height, depth, 6, 6, 16),
-    { position, normal } = geometry.attributes;
-  const v = new THREE.Vector3(),
-    pivot = v.clone();
-  for (let i = 0; i < position.count; i++) {
-    v.fromBufferAttribute(position, i);
-    pivot.copy(v).clamp(min, inner);
-    v.sub(pivot).normalize();
-    normal.setXYZ(i, v.x, v.y, v.z);
-    v.multiplyScalar(radius).add(pivot);
-    position.setXYZ(i, v.x, v.y, v.z);
-  }
-  mesh.geometry.dispose();
-  mesh.geometry = geometry;
-  const c = document.createElement("canvas");
-  c.width = 512;
-  c.height = 128;
-  const ctx = c.getContext("2d");
-  ctx.fillStyle = "#454c53";
-  ctx.fillRect(0, 0, 512, 128);
-  for (let i = 0; i < 15; i++) {
-    ctx.fillStyle = i % 2 ? "#333941" : "#252e36";
-    ctx.beginPath();
-    const x = i * 55;
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x - 100, 128);
-    ctx.lineTo(x - 55, 128);
-    ctx.fill();
-  }
-  ctx.fillStyle = "#151a1e";
-  ctx.fillRect(0, 86, 512, 32);
-  ctx.fillRect(0, 9, 512, 5);
-  ctx.fillStyle = kind === "pistol" ? "#ffa535" : "#42b5ac";
-  ctx.fillRect(0, 83, 512, 4);
-  ctx.transform(1, 0, -0.38, 1, 40, 0);
-  for (let i = 0; i < 3; i++) ctx.fillRect(268 + i * 21, 0, 11, 82);
-  ctx.fillStyle = "#d1d5c8";
-  ctx.font = "bold 28px sans-serif";
-  ctx.fillText("R I F T", 60, 60);
-  for (let i = 0; i < 3500; i++) {
-    ctx.fillStyle = i % 2 ? "#0002" : "#fff2";
-    ctx.fillRect(
-      Math.random() * 512,
-      Math.random() * 128,
-      Math.random() * 5,
-      1,
-    );
-  }
-  const map = new THREE.CanvasTexture(c);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 4;
-  mesh.material = new THREE.MeshStandardMaterial({
-    map,
-    roughness: 0.43,
-    metalness: 0.18,
-  });
+const luminous = new THREE.MeshBasicMaterial({ vertexColors: true });
+const templates = new Map();
+export const modelIds = palettes.flatMap((palette, id) =>
+  palette ? [id] : [],
+);
+export function buildModel(id) {
+  if (!templates.has(id)) templates.set(id, createProp(id));
+  return templates.get(id).clone();
 }
-export function buildModel(kind) {
-  var g = new THREE.Group();
-  if (kind === "ak47") {
-    var rec = new THREE.Mesh(
-      new THREE.BoxGeometry(0.055, 0.075, 0.32),
-      gunMetal,
-    );
-    var brl = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.011, 0.011, 0.34, 8),
-      gunMetal,
-    );
-    brl.rotation.x = Math.PI / 2;
-    brl.position.set(0, 0.015, -0.29);
-    var hg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.055, 0.2), woodMat);
-    hg.position.set(0, 0.01, -0.19);
-    var mag = new THREE.Mesh(
-      new THREE.BoxGeometry(0.032, 0.15, 0.06),
-      new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.6 }),
-    );
-    mag.position.set(0, -0.09, -0.05);
-    mag.rotation.x = 0.28;
-    g.add(rec, brl, hg, mag);
-  } else if (kind === "m4a1") {
-    var r2 = new THREE.Mesh(
-      new THREE.BoxGeometry(0.052, 0.072, 0.32),
-      gunMetal,
-    );
-    var sup = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.018, 0.018, 0.24, 10),
-      gunDark,
-    );
-    sup.rotation.x = Math.PI / 2;
-    sup.position.set(0, 0.018, -0.34);
-    var hg2 = new THREE.Mesh(
-      new THREE.BoxGeometry(0.048, 0.052, 0.22),
-      gunDark,
-    );
-    hg2.position.set(0, 0.012, -0.18);
-    g.add(r2, sup, hg2);
-  } else if (kind === "awp") {
-    var bd = new THREE.Mesh(
-      new THREE.BoxGeometry(0.055, 0.07, 0.38),
-      new THREE.MeshStandardMaterial({ color: 0x3f4f38, roughness: 0.6 }),
-    );
-    var sb = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.013, 0.016, 0.48, 10),
-      gunMetal,
-    );
-    sb.rotation.x = Math.PI / 2;
-    sb.position.set(0, 0.02, -0.36);
-    var sc = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.024, 0.022, 0.24, 12),
-      gunDark,
-    );
-    sc.rotation.x = Math.PI / 2;
-    sc.position.set(0, 0.068, -0.02);
-    g.add(bd, sb, sc);
-  } else if (kind === "nova") {
-    var r3 = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.075, 0.28), gunMetal);
-    var b3 = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.016, 0.016, 0.36, 10),
-      gunMetal,
-    );
-    b3.rotation.x = Math.PI / 2;
-    b3.position.set(0, 0.02, -0.27);
-    var p3 = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.055, 0.14), woodMat);
-    p3.position.set(0, -0.015, -0.2);
-    g.add(r3, b3, p3);
-  } else if (kind === "pistol") {
-    var sl = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.05, 0.22), gunMetal);
-    sl.position.set(0, 0.02, -0.08);
-    var gr = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.11, 0.06), gunDark);
-    gr.position.set(0, -0.04, -0.01);
-    gr.rotation.x = 0.22;
-    g.add(sl, gr);
-  } else if (kind === "knife") {
-    var kh = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.035, 0.12), gunDark);
-    kh.position.set(0, -0.02, -0.06);
-    var blade = new THREE.Mesh(
-      new THREE.BoxGeometry(0.01, 0.035, 0.18),
-      new THREE.MeshStandardMaterial({
-        color: 0xcbd5e1,
-        metalness: 0.95,
-        roughness: 0.15,
-      }),
-    );
-    blade.position.set(0, -0.01, -0.2);
-    g.add(kh, blade);
-  } else if (kind === "c4") {
-    var cb = new THREE.Mesh(
-      new THREE.BoxGeometry(0.16, 0.08, 0.12),
-      new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.6 }),
-    );
-    cb.position.set(0, -0.02, -0.08);
-    var led = new THREE.Mesh(
-      new THREE.BoxGeometry(0.06, 0.02, 0.04),
-      new THREE.MeshBasicMaterial({ color: 0xef4444 }),
-    );
-    led.position.set(0, 0.03, -0.08);
-    g.add(cb, led);
-  } else {
-    // he grenade
-    var grn = new THREE.Mesh(
-      new THREE.SphereGeometry(0.05, 10, 10),
-      new THREE.MeshStandardMaterial({ color: 0x3f4f38, roughness: 0.5 }),
-    );
-    grn.position.set(0, -0.01, -0.08);
-    g.add(grn);
+function createProp(id) {
+  const group = new THREE.Group(),
+    solid = [],
+    lights = [];
+  const [paint, neon, ceramic] = palettes[id];
+  const dark = 0x1c2330,
+    rubber = 0x10131d,
+    edge = 0x75818c;
+  function add(geo, color, x, y, z, rx = 0, ry = 0, rz = 0) {
+    if (geo.index) geo = geo.toNonIndexed();
+    geo.rotateX(rx).rotateY(ry).rotateZ(rz).translate(x, y, z);
+    const tint = new THREE.Color(color),
+      rgb = new Float32Array(geo.attributes.position.count * 3);
+    for (let i = 0; i < rgb.length; i += 3) tint.toArray(rgb, i);
+    geo.setAttribute("color", new THREE.BufferAttribute(rgb, 3));
+    (color === neon ? lights : solid).push(geo);
   }
-  if (["pistol", "ak47", "m4a1", "awp", "nova"].includes(kind))
-    finish(g.children[0], kind);
-  return g;
+  function tile(color, x, y, z, w, h, d, r = 0.004, rx = 0) {
+    add(new RoundedBoxGeometry(w, h, d, 1, r), color, x, y, z, rx);
+  }
+  function disc(color, y, z, r, depth) {
+    add(
+      new THREE.CylinderGeometry(r, r, depth, 20),
+      color,
+      0,
+      y,
+      z,
+      Math.PI / 2,
+    );
+  }
+  function bands(y, z, w, h, n, step, color) {
+    for (let j = 0; j < n; j++)
+      tile(color, 0, y, z - j * step, w, h, 0.007, 0.002);
+  }
+  function emblems(width, y, z) {
+    for (const s of [-1, 1]) {
+      for (let j = 0; j < 3; j++)
+        tile(
+          j === 0 ? neon : paint,
+          s * width,
+          y,
+          z - j * 0.014,
+          0.003,
+          0.029,
+          0.007,
+          0.001,
+          -0.36,
+        );
+      for (let j = 0; j < 2; j++)
+        add(
+          new THREE.CylinderGeometry(0.004, 0.004, 0.004, 6),
+          edge,
+          s * width,
+          y - 0.008,
+          z + 0.019 + j * 0.04,
+          0,
+          0,
+          Math.PI / 2,
+        );
+    }
+  }
+  if (id === 8) {
+    add(new THREE.IcosahedronGeometry(0.057, 2), dark, 0, 0.013, -0.06);
+    for (let j = -1; j <= 1; j++)
+      add(
+        new THREE.TorusGeometry(0.057 - j * j * 0.006, 0.006, 6, 24),
+        j ? paint : neon,
+        0,
+        0.013 + j * 0.025,
+        -0.06,
+        Math.PI / 2,
+      );
+    tile(ceramic, 0, 0.07, -0.06, 0.061, 0.028, 0.061, 0.012);
+    tile(neon, 0, 0.085, -0.06, 0.034, 0.004, 0.034);
+  } else if (id === 9) {
+    tile(rubber, 0, -0.012, -0.033, 0.033, 0.043, 0.143);
+    bands(-0.012, 0.018, 0.036, 0.047, 6, 0.018, paint);
+    tile(dark, 0, 0, -0.112, 0.052, 0.095, 0.021);
+    const outline = new THREE.Shape();
+    outline.moveTo(-0.115, -0.028);
+    outline.lineTo(-0.24, -0.026);
+    outline.lineTo(-0.34, 0.038);
+    outline.lineTo(-0.21, 0.024);
+    outline.lineTo(-0.115, 0.031);
+    outline.closePath();
+    add(
+      new THREE.ExtrudeGeometry(outline, {
+        depth: 0.007,
+        bevelThickness: 0.002,
+        bevelSize: 0.002,
+        bevelSegments: 1,
+      }),
+      ceramic,
+      -0.003,
+      0,
+      0,
+      0,
+      -Math.PI / 2,
+    );
+    tile(neon, 0, 0.012, -0.185, 0.014, 0.006, 0.135);
+  } else if (id === 10) {
+    tile(rubber, 0, 0, -0.065, 0.151, 0.079, 0.153, 0.018);
+    tile(ceramic, 0, 0.037, -0.065, 0.136, 0.023, 0.145);
+    tile(dark, 0, 0.049, -0.09, 0.106, 0.006, 0.064);
+    for (let j = 0; j < 5; j++)
+      tile(neon, -0.036 + j * 0.018, 0.053, -0.09, 0.012, 0.004, 0.029);
+    bands(0.049, -0.016, 0.08, 0.01, 3, 0.012, paint);
+  } else {
+    const compact = id === 0 || id === 7;
+    const w = compact ? (id === 7 ? 0.059 : 0.048) : 0.076;
+    tile(rubber, 0, -0.062, 0, 0.04, 0.122, 0.062, 0.007, 0.23);
+    tile(dark, 0, -0.11, 0.01, 0.047, 0.018, 0.069);
+    tile(
+      dark,
+      0,
+      0.004,
+      -0.061,
+      w,
+      compact ? 0.061 : 0.089,
+      compact ? 0.226 : 0.309,
+      0.009,
+    );
+    if (compact) {
+      tile(ceramic, 0, 0.023, -0.066, w + 0.002, 0.044, 0.221, 0.009);
+      tile(paint, 0, 0.02, -0.14, w + 0.006, 0.05, 0.073, 0.008);
+      tile(rubber, 0, 0.021, 0.046, w - 0.006, 0.034, 0.01);
+      tile(neon, 0, 0.03, 0.052, 0.018, 0.004, 0.002);
+      bands(0.026, 0.023, w + 0.006, 0.039, 4, 0.011, dark);
+      tile(paint, 0, 0.044, -0.052, 0.014, 0.004, 0.096);
+      if (id === 7) {
+        tile(ceramic, 0, -0.006, -0.19, 0.064, 0.069, 0.08, 0.009);
+        bands(0.018, -0.178, 0.068, 0.037, 3, 0.016, paint);
+        disc(dark, 0.009, -0.236, 0.022, 0.02);
+      }
+      emblems(w / 2 + 0.002, 0.018, -0.049);
+    } else {
+      tile(
+        dark,
+        0,
+        -0.069,
+        -0.092,
+        0.054,
+        0.127,
+        0.071,
+        0.007,
+        id === 2 ? -0.26 : 0.12,
+      );
+      tile(paint, 0, -0.121, -0.092, 0.059, 0.022, 0.079);
+      tile(ceramic, 0, 0.018, -0.056, 0.081, 0.064, 0.257, 0.009);
+      tile(rubber, 0, 0.011, 0.078, 0.076, 0.071, 0.042, 0.012);
+      tile(edge, 0, 0.013, 0.099, 0.055, 0.042, 0.006);
+      tile(dark, 0, 0.014, 0.103, 0.051, 0.038, 0.006);
+      bands(0.051, 0.051, 0.046, 0.011, 9, 0.019, dark);
+      for (let j = 0; j < 3; j++)
+        tile(neon, (j - 1) * 0.011, 0.017, 0.107, 0.006, 0.012, 0.002);
+      for (let s of [-1, 1]) {
+        tile(dark, s * 0.041, 0.018, -0.038, 0.005, 0.047, 0.151, 0.003);
+        tile(paint, s * 0.043, -0.016, -0.044, 0.004, 0.008, 0.2);
+        tile(neon, s * 0.043, 0.036, -0.055, 0.003, 0.003, 0.071);
+      }
+      emblems(0.045, 0.011, -0.038);
+      switch (id) {
+        case 1:
+          tile(paint, 0, 0.011, -0.222, 0.073, 0.075, 0.123, 0.012);
+          bands(0.012, -0.192, 0.077, 0.08, 5, 0.015, dark);
+          disc(dark, 0.018, -0.354, 0.03, 0.159);
+          disc(paint, 0.018, -0.409, 0.031, 0.023);
+          disc(neon, 0.018, -0.392, 0.031, 0.004);
+          tile(dark, 0, 0.066, -0.097, 0.056, 0.029, 0.036);
+          tile(neon, 0, 0.07, -0.078, 0.036, 0.004, 0.003);
+          break;
+        case 2:
+          tile(paint, 0, 0.003, -0.231, 0.084, 0.093, 0.164, 0.012);
+          tile(dark, 0, 0.041, -0.227, 0.059, 0.032, 0.204);
+          bands(0, -0.179, 0.088, 0.083, 6, 0.02, ceramic);
+          disc(dark, 0.021, -0.397, 0.021, 0.19);
+          disc(paint, 0.021, -0.466, 0.029, 0.048);
+          break;
+        case 5:
+          tile(ceramic, 0, 0.005, -0.245, 0.067, 0.075, 0.193, 0.009);
+          disc(dark, 0.016, -0.46, 0.016, 0.26);
+          bands(0.008, -0.192, 0.072, 0.08, 6, 0.024, paint);
+          disc(paint, 0.016, -0.576, 0.024, 0.053);
+          tile(rubber, 0, 0.065, -0.077, 0.043, 0.042, 0.135);
+          disc(dark, 0.09, -0.079, 0.032, 0.219);
+          for (const z of [0.016, -0.187]) {
+            disc(paint, 0.09, z, 0.039, 0.043);
+            disc(rubber, 0.09, z + 0.022, 0.038, 0.009);
+          }
+          disc(0x153456, 0.09, 0.044, 0.031, 0.006);
+          disc(0x207899, 0.09, 0.048, 0.023, 0.003);
+          tile(neon, -0.009, 0.1, 0.051, 0.013, 0.003, 0.002);
+          break;
+        case 6:
+          tile(paint, 0, -0.007, -0.258, 0.092, 0.094, 0.184, 0.018);
+          bands(-0.008, -0.203, 0.096, 0.096, 7, 0.019, dark);
+          for (const y of [-0.022, 0.021]) {
+            disc(edge, y, -0.38, 0.022, 0.145);
+            disc(dark, y, -0.442, 0.026, 0.041);
+            disc(neon, y, -0.418, 0.025, 0.005);
+          }
+          break;
+      }
+    }
+  }
+  for (const [geos, mat] of [
+    [solid, shell],
+    [lights, luminous],
+  ])
+    if (geos.length) group.add(new THREE.Mesh(mergeGeometries(geos), mat));
+  return group;
+}
+
+// Render the actual inventory silhouettes once, not on every shop update.
+export function previews(renderer, models, buttons) {
+  const stage = new THREE.Scene(),
+    light = new THREE.DirectionalLight(0xfff6e4, 3);
+  light.position.set(-3, 5, 4);
+  stage.add(light, new THREE.HemisphereLight(0xffffff, 0xc6d6ff, 1.8));
+  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 10);
+  camera.position.z = 3;
+  const old = renderer.getViewport(new THREE.Vector4());
+  renderer.setViewport(0, 0, 224, 96);
+  stage.background = new THREE.Color(0x1f2a34);
+  for (const [i, button] of buttons.entries()) {
+    const model = models[i + 1];
+    if (!model) continue;
+    const copy = model.clone();
+    copy.rotation.set(0.15, 1.25, 0.08);
+    stage.add(copy);
+    const bounds = new THREE.Box3().setFromObject(copy),
+      size = bounds.getSize(new THREE.Vector3());
+    copy.position.sub(bounds.getCenter(new THREE.Vector3()));
+    camera.zoom = 1.84 / Math.max(size.y, (size.x * 96) / 224);
+    camera.left = -(camera.right = 224 / 96);
+    camera.updateProjectionMatrix();
+    renderer.render(stage, camera);
+    stage.remove(copy);
+    const canvas = document.createElement("canvas");
+    canvas.width = 224;
+    canvas.height = 96;
+    const factor = renderer.getPixelRatio(),
+      src = renderer.domElement;
+    canvas
+      .getContext("2d")
+      .drawImage(
+        src,
+        0,
+        src.height - 96 * factor,
+        224 * factor,
+        96 * factor,
+        0,
+        0,
+        224,
+        96,
+      );
+    button.prepend(canvas);
+  }
+  renderer.setViewport(old);
+  renderer.shadowMap.needsUpdate = true;
 }

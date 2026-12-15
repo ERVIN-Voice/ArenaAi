@@ -1,3 +1,5 @@
+import { buildModel, modelIds } from "./art.js";
+import { shop } from "./rules.js";
 import * as T from "./three.module.js";
 import { RoundedBoxGeometry } from "./geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "./utils/BufferGeometryUtils.js";
@@ -351,9 +353,6 @@ function build(blue) {
       );
     oval(body, black, ...hand, 0.069, 0.077, 0.083);
   }
-  pad(body, rubber, 0.092, 0.406, -0.392, 0.073, 0.085, 0.53, 0.014);
-  pad(body, steel, 0.092, 0.429, -0.385, 0.077, 0.016, 0.43);
-  pad(body, black, 0.092, 0.406, -0.705, 0.033, 0.038, 0.201);
   const fabric = new T.MeshStandardMaterial({
     vertexColors: true,
     map: textiles(),
@@ -396,6 +395,14 @@ export function pose(model, t, player, travel = 0) {
   const r = model.userData,
     dt = Math.min(0.1, (t - (r.time ?? t)) / 1000),
     blend = 1 - Math.exp(-dt * 17);
+  if (r.itemId !== player.weapon) {
+    if (r.item) r.body.remove(r.item);
+    r.itemId = player.weapon;
+    r.item = buildModel(player.weapon);
+    r.item.scale.setScalar(1.22);
+    r.item.position.set(0.092, 0.422, -0.335);
+    r.body.add(r.item);
+  }
   r.time = t;
   r.crouch += ((player.duck ? 1 : 0) - r.crouch) * blend;
   r.speed += (Math.min(1, travel / Math.max(0.001, dt * 2)) - r.speed) * blend;
@@ -432,6 +439,12 @@ export function setupShowroom(getTeam) {
     zoom = false,
     stance = 0,
     dragging = false;
+  let active = 1;
+  const itemButton = dialog.querySelector("[data-item]");
+  itemButton.onclick = () => {
+    active = (active + 1) % modelIds.length;
+    itemButton.textContent = shop[modelIds[active]].name + "  →";
+  };
   function select(index) {
     if (actor) world.remove(actor);
     actor = createOperatorMesh(index);
@@ -470,7 +483,7 @@ export function setupShowroom(getTeam) {
     pose(
       actor,
       t,
-      { duck: stance === 2, y: 0, look: 0 },
+      { duck: stance === 2, y: 0, look: 0, weapon: modelIds[active] },
       stance === 1 ? dt * 2.7 : 0,
     );
     actor.rotation.y = Math.PI + angle + Math.sin(t * 0.0005) * 0.06;
