@@ -1,0 +1,168 @@
+<!doctype html><meta charset="utf-8" /><title>RIFT / LAN</title
+><style>
+  * {
+    box-sizing: border-box;
+  }
+  body {
+    margin: 0;
+    background: #111;
+    color: #fff;
+    font: bold 14px Arial;
+    overflow: hidden;
+  }
+  #menu {
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(90deg, #080d11aa, transparent 80%),
+      linear-gradient(transparent 65%, #070b10bf),
+      url(dusk.jpg) center/cover;
+    z-index: 3;
+    padding: 0 6vw;
+  }
+  header,
+  footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 12vh;
+    letter-spacing: 2px;
+    font-size: 11px;
+  }
+  header {
+    border-bottom: 1px solid #ffffff38;
+  }
+  strong {
+    font: italic 1000 27px Arial;
+    letter-spacing: -2px;
+  }
+  strong:before {
+    content: "///";
+    color: #ffab32;
+    margin-right: 12px;
+    letter-spacing: 1px;
+  }
+  main {
+    position: absolute;
+    top: 49%;
+    transform: translateY(-48%);
+  }
+  small {
+    color: #ffb342;
+    letter-spacing: 4px;
+    font-size: 12px;
+  }
+  h1 {
+    font: italic 1000 clamp(72px, 10vw, 170px)/0.9 Arial;
+    letter-spacing: -0.075em;
+    margin: 20px 0;
+  }
+  p {
+    letter-spacing: 2px;
+    color: #ddd;
+    margin-bottom: 5vh;
+  }
+  button {
+    cursor: pointer;
+    background: #13171bc9;
+    color: white;
+    border: 1px solid #ffffff55;
+    padding: 17px 28px;
+    font: bold 14px Arial;
+    letter-spacing: 1px;
+  }
+  button.active {
+    border-color: #ffb33e;
+    color: #ffb33e;
+    background: #ffa3211c;
+  }
+  button:hover {
+    filter: brightness(1.25);
+  }
+  #go {
+    display: block;
+    width: 100%;
+    margin-top: 14px;
+    background: #ffad33;
+    color: #141414;
+    padding: 21px;
+    text-align: left;
+    border: none;
+    font-size: 17px;
+  }
+  footer {
+    position: absolute;
+    bottom: 0;
+    width: 88%;
+    border-top: 1px solid #ffffff38;
+    color: #ddd;
+  }
+  #hud,
+  #cross {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    top: 3%;
+    text-align: center;
+    text-shadow: 1px 2px 4px black;
+    font-size: 20px;
+  }
+  #cross {
+    top: 50%;
+    transform: translate(-50%, -50%);
+    color: #9fff80;
+  }
+  #stats {
+    position: absolute;
+    bottom: 5%;
+    left: 5%;
+    font-size: 24px;
+    background: #111b;
+    padding: 14px;
+  }
+  #radar {
+    position: absolute;
+    left: 2%;
+    top: 3%;
+  }
+  dialog {
+    background: #15191e;
+    color: white;
+    border: 1px solid #555;
+    line-height: 2;
+    padding: 35px;
+  }
+  dialog::backdrop {
+    background: #000a;
+  }
+</style>
+<div id="menu">
+  <header>
+    <strong>RIFT</strong><span id="statusText">●　 ЛОКАЛЬНАЯ СЕТЬ</span>
+  </header>
+  <main>
+    <small>━━　 КАРТА 01　 /　 САХАРА</small>
+    <h1>БАРХАН</h1>
+    <p>3 × 3　 /　 ЗАКЛАДКА ЗАРЯДА</p>
+    <div style="display: inline-block">
+      <button class="active" id="atk">◈　АТАКА</button>
+      <button id="def">⬡　ЗАЩИТА</button
+      ><button id="go">ИГРАТЬ <span style="float: right">⟶</span></button>
+    </div>
+  </main>
+  <footer>
+    <button onclick="helpBox.showModal()">⌨　 УПРАВЛЕНИЕ</button>RIFT　 /　 LAN
+    BUILD 01
+  </footer>
+</div>
+<dialog id="helpBox">
+  WASD — движение · Пробел — прыжок<br />Мышь — обзор · ЛКМ — огонь · R —
+  перезарядка<br />Удерживайте E 3 секунды на A/B для установки<br />или рядом с
+  зарядом для обезвреживания.<br />Esc — освободить мышь · M — выйти в меню<br />Свободные
+  места занимают боты.<br /><button onclick="helpBox.close()">Закрыть</button>
+</dialog>
+<div id="hud"></div>
+<div id="cross">+</div>
+<div id="stats"></div>
+<canvas id="radar" width="160" height="160"></canvas>
+<script type="module" src="play.js"></script>
