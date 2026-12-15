@@ -153,7 +153,7 @@ function init() {
   cam = new T.PerspectiveCamera(76, 1, 0.015, 130);
   scene.add(cam);
   renderer = new T.WebGLRenderer({ antialias: true });
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = !low;
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
   renderer.shadowMap.type = T.PCFShadowMap;
@@ -282,9 +282,82 @@ function shot() {
     d[j] = (Math.random() - 0.5) * Math.exp(-j / 1200);
   let src = audio.createBufferSource();
   src.buffer = b;
-  src.connect(audio.destination);
+  src.connect(master);
   src.start();
 }
+let master;
+const pauseBox = document.querySelector("#pauseBox");
+function syncOptions() {
+  text(soundValue, soundLevel.value + "%");
+  text(mouseValue, mouseRate.value + "%");
+  if (master) master.gain.value = soundLevel.valueAsNumber / 100;
+  low = ecoSetting.checked;
+  if (renderer && renderer.shadowMap.enabled === low) {
+    renderer.shadowMap.enabled = !low;
+    renderer.shadowMap.needsUpdate = true;
+    onresize();
+  }
+  try {
+    localStorage.setItem(
+      "rift.options",
+      JSON.stringify({
+        sound: soundLevel.value,
+        mouse: mouseRate.value,
+        eco: low,
+      }),
+    );
+  } catch {}
+}
+try {
+  const saved = JSON.parse(localStorage.getItem("rift.options"));
+  if (saved) {
+    soundLevel.value = saved.sound;
+    mouseRate.value = saved.mouse;
+    ecoSetting.checked = !!saved.eco;
+  }
+} catch {}
+soundLevel.oninput = mouseRate.oninput = ecoSetting.onchange = syncOptions;
+syncOptions();
+function pauseInfo(data) {
+  text(
+    pauseRound,
+    `RIFT   /   ${modes[mode].title.toUpperCase()}   ·   РАУНД ${data.round}`,
+  );
+  text(
+    pauseNote,
+    data.paused
+      ? "Раунд остановлен. Если подключится другой игрок, матч продолжится."
+      : "Сетевой матч продолжается. Ваш персонаж остаётся в игре.",
+  );
+}
+function setPaused(open) {
+  if (!me || ws?.readyState !== 1 || pauseBox.open === open) return;
+  keys.clear();
+  fire = false;
+  board = false;
+  scoped = false;
+  previousInput = "";
+  ws.send(JSON.stringify({ pause: open }));
+  if (open) {
+    pauseInfo({
+      ...state,
+      paused: state.players.every((q) => q.bot || q.id === id),
+    });
+    pauseBox.showModal();
+    if (document.pointerLockElement) document.exitPointerLock();
+  } else {
+    pauseBox.close();
+    if (!shopping) capture();
+  }
+}
+resumeGame.onclick = () => setPaused(false);
+pauseBox.oncancel = (e) => {
+  e.preventDefault();
+  setPaused(false);
+};
+pauseHelp.onclick = () => helpBox.showModal();
+leaveMatch.onclick = () => location.reload();
+
 let following, cameraId;
 function toggleStore(open) {
   shopping = open;
@@ -297,6 +370,7 @@ function toggleStore(open) {
 let ignoreWarp = false;
 document.addEventListener("pointerlockchange", () => {
   ignoreWarp = !!document.pointerLockElement;
+  if (!ignoreWarp && !shopping && !pauseBox.open) setPaused(true);
   fire = false;
 });
 function capture() {
@@ -533,6 +607,9 @@ go.onclick = () => {
     localStorage.setItem("rift.mode", mode);
   } catch {}
   audio = new AudioContext();
+  master = audio.createGain();
+  master.connect(audio.destination);
+  syncOptions();
   init();
   menu.style.display = "none";
   renderer.domElement.onclick = () => {
@@ -548,6 +625,9 @@ go.onclick = () => {
   a = team ? Math.PI : 0;
   ws.onopen = () => ws.send(JSON.stringify({ team, name: nick.value }));
   ws.onclose = (e) => {
+    helpBox.close();
+    pauseBox.close();
+    store.hidden = true;
     document.exitPointerLock();
     menu.style.display = "";
     statusText.textContent =
@@ -608,7 +688,7 @@ go.onclick = () => {
         tone.frequency.exponentialRampToValueAtTime(45, now + 0.09);
         gain.gain.setValueAtTime(0.1 / (1 + distance * 0.3), now);
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
-        tone.connect(gain).connect(audio.destination);
+        tone.connect(gain).connect(master);
         tone.start();
         tone.stop(now + 0.11);
         stepTime = performance.now();
@@ -623,6 +703,7 @@ go.onclick = () => {
         if (old && old.shot !== q.shot) burst(q);
       }
     state = data;
+    if (pauseBox.open) pauseInfo(data);
     let p = data.players.find((p) => p.id === id);
     if (!p) return;
     if (me && p.hit !== me.hit) hitUntil = performance.now() + 180;
@@ -678,7 +759,13 @@ const binding = {
   ShiftRight: "q",
 };
 onkeydown = (e) => {
-  if (!me) return;
+  if (!me || helpBox.open) return;
+  if (e.code === "Escape" || e.code === "KeyP") {
+    e.preventDefault();
+    if (!e.repeat) setPaused(!pauseBox.open);
+    return;
+  }
+  if (pauseBox.open) return;
   if (e.code === "Tab") {
     e.preventDefault();
     board = true;
@@ -700,10 +787,8 @@ onkeydown = (e) => {
   }
 
   if (e.code === "KeyF") {
-    low = !low;
-    renderer.shadowMap.enabled = !low;
-    renderer.shadowMap.needsUpdate = true;
-    onresize();
+    ecoSetting.checked = !low;
+    syncOptions();
   }
   if (e.code === "KeyG" && !shopping) ws.send(JSON.stringify({ drop: true }));
   if (shopping && (e.code === "Minus" || /^Digit[0-9]$/.test(e.code))) {
@@ -723,7 +808,7 @@ onblur = () => {
   fire = false;
 };
 onmousedown = (e) => {
-  if (shopping || !me?.h) return;
+  if (pauseBox.open || shopping || !me?.h) return;
   if (e.button === 2) {
     scoped = me?.weapon === 5 && !scoped;
     return;
@@ -736,17 +821,26 @@ onmouseup = (e) => {
   if (e.button === 0) fire = false;
 };
 onmousemove = (e) => {
-  if (!shopping && me?.h && (document.pointerLockElement || e.buttons & 2)) {
+  if (
+    !pauseBox.open &&
+    !shopping &&
+    me?.h &&
+    (document.pointerLockElement || e.buttons & 2)
+  ) {
     if (ignoreWarp) {
       ignoreWarp = false;
       return;
     }
-    a -= e.movementX * 0.002;
-    pitch = T.MathUtils.clamp(pitch - e.movementY * 0.002, -1.45, 1.45);
+    a -= e.movementX * mouseRate.valueAsNumber * 0.00002;
+    pitch = T.MathUtils.clamp(
+      pitch - e.movementY * mouseRate.valueAsNumber * 0.00002,
+      -1.45,
+      1.45,
+    );
   }
 };
 setInterval(() => {
-  if (ws?.readyState !== 1) return;
+  if (pauseBox.open || ws?.readyState !== 1) return;
   let input = JSON.stringify({
     a,
     pitch,

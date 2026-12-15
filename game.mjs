@@ -54,7 +54,9 @@ const http = createServer((q, r) => {
   );
 });
 const net = new WebSocketServer({ server: http, maxPayload: 1024 });
-http.listen(Number(process.env.PORT || 3000), "0.0.0.0");
+http.listen(Number(process.env.PORT || 3000), "0.0.0.0", () => {
+  if (process.env.PORT === "0") console.log(http.address().port);
+});
 const rooms = new Map(
   Object.keys(modes).map((mode) => [mode, createRoom(mode)]),
 );
@@ -168,6 +170,12 @@ function createRoom(mode) {
           players.splice(players.indexOf(bot), 1);
           add(t, ws, i.name);
         }
+        if (typeof i.pause === "boolean") {
+          ws.p.menuOpen = i.pause;
+          ws.p.i = { a: ws.p.a, pitch: ws.p.look, keys: "", fire: false };
+          return;
+        }
+        if (ws.p.menuOpen) return;
         if (freeze && i.buy && (classic || i.buy !== 4)) buy(ws.p, i.buy);
         if (i.drop && ws.p.h && !end) drop(ws.p);
         if (Number.isInteger(i.slot) && i.slot >= 1 && i.slot <= 5) {
@@ -400,8 +408,10 @@ function createRoom(mode) {
     time = 4;
   }
   setInterval(() => {
-    if (!players.some((p) => !p.bot)) return;
-    tick();
+    const humans = players.filter((p) => !p.bot);
+    if (!humans.length) return;
+    const paused = humans.length === 1 && !!humans[0].menuOpen;
+    if (!paused) tick();
     let visible = players.map(({ i, v, cd, slot, x, z, y, a, ...p }) => ({
       ...p,
       x: +x.toFixed(3),
@@ -411,6 +421,7 @@ function createRoom(mode) {
     }));
     let data = JSON.stringify({
       players: visible,
+      paused,
       mode,
       held: held.map((n) => Math.floor(n / 20)),
       owner,

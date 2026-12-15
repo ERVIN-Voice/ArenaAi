@@ -203,13 +203,101 @@
   </main>
   <footer>
     <button onclick="helpBox.showModal()">⌨　 УПРАВЛЕНИЕ</button
-    ><button id="inspect">◈　 БОЙЦЫ</button> RIFT　 /　 LAN BUILD 09
+    ><button id="inspect">◈　 БОЙЦЫ</button> RIFT　 /　 LAN BUILD 10
   </footer>
 </div>
+<style>
+  #pauseBox {
+    width: min(92vw, 400px);
+    max-height: 92vh;
+    background: linear-gradient(135deg, #1b2935, #0b1219);
+    border: 1px solid #ffffff26;
+    border-top: 3px solid #ffb044;
+    padding: clamp(15px, 3vh, 28px);
+    box-shadow: 0 24px 90px #000a;
+    line-height: 1.35;
+  }
+  #pauseBox::backdrop {
+    background: #060e17af;
+    backdrop-filter: blur(5px);
+  }
+  #pauseBox small {
+    font-size: 10px;
+    letter-spacing: 2px;
+  }
+  #pauseBox h2 {
+    font: italic 1000 42px/1 Arial;
+    letter-spacing: -2px;
+    margin: 10px 0;
+  }
+  #pauseNote {
+    font: 14px/1.45 Arial;
+    color: #c8d3de;
+    min-height: 2.9em;
+  }
+  #pauseBox button {
+    width: 100%;
+    padding: 13px 12px;
+    margin-top: 9px;
+    font-size: 13px;
+  }
+  #pauseBox #resumeGame {
+    color: #121921;
+    background: #ffb044;
+    border-color: #ffb044;
+  }
+  #pauseBox label {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 13px;
+    margin-top: 13px;
+  }
+  #pauseBox output {
+    color: #ffbb58;
+  }
+  #pauseBox input {
+    accent-color: #ffb044;
+    cursor: pointer;
+  }
+  #pauseBox input[type="range"] {
+    display: block;
+    width: 100%;
+    margin: 6px 0;
+  }
+  #pauseBox .pair {
+    display: flex;
+    gap: 8px;
+  }
+  #pauseBox .pair button {
+    font-size: 12px;
+    letter-spacing: 0;
+  }
+  #pauseBox button:focus-visible {
+    outline: 2px solid white;
+    outline-offset: 2px;
+  }
+</style>
+<dialog id="pauseBox" aria-labelledby="pauseTitle">
+  <small id="pauseRound"></small>
+  <h2 id="pauseTitle">ПАУЗА</h2>
+  <div id="pauseNote" aria-live="polite"></div>
+  <button id="resumeGame" autofocus>▶　 ПРОДОЛЖИТЬ</button>
+  <label for="soundLevel">Громкость <output id="soundValue"></output></label
+  ><input type="range" min="0" max="100" value="100" id="soundLevel" />
+  <label for="mouseRate"
+    >Чувствительность мыши <output id="mouseValue"></output></label
+  ><input type="range" min="25" max="250" step="5" value="100" id="mouseRate" />
+  <label>Экономичная графика <input type="checkbox" id="ecoSetting" /></label>
+  <div class="pair">
+    <button id="pauseHelp">Управление</button
+    ><button id="leaveMatch">В главное меню</button>
+  </div>
+</dialog>
 <dialog id="helpBox">
   WASD — движение · Пробел — прыжок<br />Мышь — обзор · ЛКМ — огонь · R —
   перезарядка<br />Удерживайте E 3 секунды на A/B для установки<br />или рядом с
-  зарядом для обезвреживания.<br />Esc — освободить мышь · M — выйти в меню<br />B
+  зарядом для обезвреживания.<br />Esc / P — меню паузы · M — выйти в меню<br />B
   — закупка · 1/2 — смена · Tab — счёт<br />Shift — тихий шаг · C — присесть · F
   — качество<br />3 — клинок · 4 — импульс · 5 — модуль<br />G — сброс · E —
   подбор · ПКМ — оптика «Зенита»<br />← / → — сменить союзника при наблюдении<br />I
