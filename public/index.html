@@ -151,8 +151,8 @@
     </div>
   </main>
   <footer>
-    <button onclick="helpBox.showModal()">⌨　 УПРАВЛЕНИЕ</button>RIFT　 /　 LAN
-    BUILD 05
+    <button onclick="helpBox.showModal()">⌨　 УПРАВЛЕНИЕ</button
+    ><button id="inspect">◈　 БОЙЦЫ</button> RIFT　 /　 LAN BUILD 06
   </footer>
 </div>
 <dialog id="helpBox">
@@ -362,4 +362,114 @@
 <div id="cross">+</div>
 <div id="stats"></div>
 <canvas id="radar" width="160" height="160"></canvas>
+<style>
+  #showroom {
+    --accent: #ffab38;
+    --glow: #73452d;
+    padding: 0;
+    width: min(88vw, 780px);
+    height: min(85vh, 570px);
+    overflow: hidden;
+    background:
+      radial-gradient(ellipse at 68% 46%, var(--glow), transparent 57%), #0c141a;
+    color: white;
+    border: 1px solid #ffffff38;
+  }
+  #showroom[data-blue="1"] {
+    --accent: #7cd6ff;
+    --glow: #224e6d;
+  }
+  #showroom canvas {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 61%;
+    height: 100%;
+    cursor: grab;
+    touch-action: none;
+  }
+  #showroom canvas:active {
+    cursor: grabbing;
+  }
+  #showroom article {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    left: 5%;
+    width: 34%;
+  }
+  #showroom h2 {
+    font: italic 1000 clamp(22px, 4.6vw, 46px)/1 Arial;
+    letter-spacing: -0.06em;
+    margin: 16px 0 28px;
+  }
+  #showroom small {
+    color: var(--accent);
+    letter-spacing: 2px;
+    font-size: 10px;
+  }
+  #showroom button {
+    padding: 12px 10px;
+    font-size: 12px;
+    display: block;
+    width: 100%;
+    margin: 5px 0;
+  }
+  #showroom button.active {
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+  #showroom button[data-zoom] {
+    margin-top: 20px;
+  }
+  #showroom label {
+    position: absolute;
+    pointer-events: none;
+    bottom: 2%;
+    right: 0;
+    width: 61%;
+    text-align: center;
+    font-size: 10px;
+    letter-spacing: 1px;
+    color: #c8cdcf;
+  }
+  #showroom #exitView {
+    position: absolute;
+    top: 8px;
+    right: 14px;
+    width: 42px;
+    font-size: 16px;
+  }
+  @media (max-height: 480px) {
+    #showroom button {
+      padding: 6px;
+    }
+    #showroom h2 {
+      margin: 6px 0;
+    }
+    #showroom button[data-zoom] {
+      margin-top: 8px;
+    }
+  }
+</style>
+<dialog id="showroom" aria-label="Просмотр персонажей">
+  <canvas></canvas>
+  <article>
+    <small>RIFT　/　БОЙЦЫ</small>
+    <h2>СИРОККО</h2>
+    <button data-faction>◈　Атака</button><button data-faction>⬡　Защита</button
+    ><button data-zoom>Приблизить</button><button data-pose>Стойка</button>
+  </article>
+  <label>↔　ВРАЩАЙТЕ МЫШЬЮ</label
+  ><button
+    id="exitView"
+    aria-label="Закрыть"
+    onclick="this.parentElement.close()"
+  >
+    ✕
+  </button>
+</dialog>
+<script type="importmap">
+  { "imports": { "three": "./three.module.js" } }
+</script>
 <script type="module" src="play.js"></script>

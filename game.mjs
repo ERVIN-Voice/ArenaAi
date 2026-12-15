@@ -13,6 +13,10 @@ const http = createServer((q, r) => {
       "rules.js",
       "art.js",
       "district.js",
+      "operators.js",
+      "cargo.jpg",
+      "geometries/RoundedBoxGeometry.js",
+      "utils/BufferGeometryUtils.js",
       "medina.jpg",
       "indigo.jpg",
       "stone.jpg",
@@ -32,7 +36,11 @@ const http = createServer((q, r) => {
         : "text/html; charset=utf-8",
   );
   readFile(
-    (f.startsWith("three") ? "node_modules/three/build/" : "public/") + f,
+    (f.includes("/")
+      ? "node_modules/three/examples/jsm/"
+      : f.startsWith("three")
+        ? "node_modules/three/build/"
+        : "public/") + f,
     (e, b) => r.end(b),
   );
 });

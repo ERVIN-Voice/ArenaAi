@@ -1,6 +1,5 @@
 import * as T from "./three.module.js";
 import { walls, gates } from "./map.js";
-import { makeWoodCrateTex } from "./art.js";
 
 export function district(scene, box) {
   const block = (...args) => box(scene, ...args);
@@ -15,11 +14,31 @@ export function district(scene, box) {
   const facade = image("medina.jpg"),
     indigo = image("indigo.jpg"),
     stone = image("stone.jpg"),
-    crate = makeWoodCrateTex();
-  crate.colorSpace = T.SRGBColorSpace;
+    crate = image("cargo.jpg");
+
+  // Bake contact shading on the paving once, including in ECO mode.
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 1024;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "white";
+  ctx.fillRect(0, 0, 1024, 1024);
+  ctx.fillStyle = "#514942";
+  ctx.shadowColor = "#1b120bd9";
+  ctx.shadowBlur = 28;
+  const unit = 1024 / 60;
+  for (const [x, z, w, d] of walls)
+    ctx.fillRect(
+      (30 + x - w / 2) * unit,
+      (30 + z - d / 2) * unit,
+      w * unit,
+      d * unit,
+    );
+  const shade = new T.CanvasTexture(canvas);
   stone.repeat.set(7, 7);
   block(0, -0.1, 0, 60, 0.2, 60, {
     map: stone,
+    aoMap: shade,
+    aoMapIntensity: 0.92,
     bumpMap: stone,
     bumpScale: 0.035,
   });

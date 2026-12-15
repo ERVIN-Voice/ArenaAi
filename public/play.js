@@ -1,5 +1,6 @@
 import { district } from "./district.js";
-import { addGloves, createOperatorMesh, buildModel } from "./art.js";
+import { createOperatorMesh, pose, setupShowroom } from "./operators.js";
+import { addGloves, buildModel } from "./art.js";
 const views = [],
   loot = [],
   pulses = [];
@@ -88,6 +89,7 @@ let team = 0,
   flash,
   models = {},
   last = 0;
+setupShowroom(() => team);
 atk.onclick = def.onclick = (e) => {
   team = +(e.currentTarget === def);
   atk.classList.toggle("active", !team);
@@ -359,15 +361,11 @@ function draw(t) {
       m.position.set(p.x, p.y, p.z);
       m.children.forEach((c) => (c.castShadow = false));
     }
-    const stride =
-      Math.hypot(p.x - m.position.x, p.z - m.position.z) > 0.025
-        ? Math.sin(t * 0.016) * 0.42
-        : 0;
-    m.userData.legL.rotation.x = stride;
-    m.userData.legR.rotation.x = -stride;
     m.visible = true;
+    const x = m.position.x,
+      z = m.position.z;
     m.position.lerp(temp.set(p.x, p.y, p.z), 0.42);
-    m.scale.y = p.duck ? 0.7 : 1;
+    pose(m, t, p, Math.hypot(m.position.x - x, m.position.z - z));
     m.rotation.y = p.a;
   }
   cam.position.lerp(
@@ -446,11 +444,7 @@ go.onclick = () => {
       if (models[old.id] && !data.players.some((q) => q.id === old.id)) {
         let m = models[old.id];
         scene.remove(m);
-        m.traverse((c) => {
-          if (!c.isMesh) return;
-          c.material.dispose();
-          c.geometry.dispose();
-        });
+        // Models borrow immutable geometries and materials from the team template.
         delete models[old.id];
       }
     }
