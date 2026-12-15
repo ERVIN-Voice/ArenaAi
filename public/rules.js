@@ -87,3 +87,13 @@ export function target(p, players) {
   }
   return [hit, near];
 }
+// A dead player may only follow a living member of their own team.
+export function viewpoint(players, self, previous, step = 0) {
+  if (self.h) return self;
+  const options = players.filter((p) => p.t === self.t && p.h > 0);
+  if (!options.length) return self;
+  const index = options.findIndex((p) => p.id === previous);
+  return options[
+    index < 0 ? 0 : (index + step + options.length) % options.length
+  ];
+}

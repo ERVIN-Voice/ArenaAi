@@ -152,7 +152,7 @@
   </main>
   <footer>
     <button onclick="helpBox.showModal()">⌨　 УПРАВЛЕНИЕ</button>RIFT　 /　 LAN
-    BUILD 04
+    BUILD 05
   </footer>
 </div>
 <dialog id="helpBox">
@@ -161,11 +161,8 @@
   зарядом для обезвреживания.<br />Esc — освободить мышь · M — выйти в меню<br />B
   — закупка · 1/2 — смена · Tab — счёт<br />Shift — тихий шаг · C — присесть · F
   — качество<br />3 — клинок · 4 — импульс · 5 — модуль<br />G — сброс · E —
-  подбор · ПКМ — оптика «Зенита»<br />Свободные места занимают боты.<br /><button
-    onclick="helpBox.close()"
-  >
-    Закрыть
-  </button>
+  подбор · ПКМ — оптика «Зенита»<br />← / → — сменить союзника при наблюдении<br />Свободные
+  места занимают боты.<br /><button onclick="helpBox.close()">Закрыть</button>
 </dialog>
 <style>
   #panel,
@@ -218,6 +215,130 @@
     white-space: pre-line;
   }
 </style>
+<style>
+  #store {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: min(94vw, 620px);
+    max-height: 94vh;
+    overflow: auto;
+    padding: clamp(12px, 2.5vh, 24px);
+    background: linear-gradient(130deg, #192732fc, #0b1219fa);
+    box-shadow: 0 20px 100px #0009;
+    border-top: 3px solid #ffb248;
+    z-index: 2;
+  }
+  #storeTop,
+  #storeBottom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  #storeTop {
+    font-size: clamp(15px, 3vh, 24px);
+    font-weight: 900;
+    letter-spacing: 1px;
+  }
+  #wallet {
+    color: #a7ddad;
+  }
+  #countdown {
+    font-size: 13px;
+    color: #ffb248;
+  }
+  #choices {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 7px;
+    margin: 2vh 0;
+  }
+  #choices button {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 5px 9px;
+    background: #ffffff08;
+    border: 1px solid #ffffff21;
+    align-items: center;
+    text-align: left;
+    letter-spacing: 0;
+    font-size: clamp(11px, 1.7vh, 15px);
+    padding: clamp(7px, 1.6vh, 15px) 10px;
+    color: white;
+  }
+  #choices button:not(:disabled):hover {
+    border-color: #ffb248;
+    background: #ffb2481a;
+  }
+  #choices button:disabled {
+    opacity: 0.57;
+    cursor: default;
+  }
+  #choices kbd {
+    grid-row: span 2;
+    background: #ffffff19;
+    border-radius: 3px;
+    padding: 6px 8px;
+    color: #d4dce0;
+  }
+  #choices em {
+    color: #ffbf62;
+    font-style: normal;
+    grid-column: 3;
+    grid-row: 1 / span 2;
+    font-size: 12px;
+  }
+  #choices span {
+    color: #9cacb6;
+    font-size: 10px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+  #storeBottom {
+    color: #b6bfc6;
+    font-size: 12px;
+  }
+  #ready {
+    background: #ffae36;
+    color: #111b22;
+    padding: 10px 18px;
+    font-size: 12px;
+  }
+  #watching {
+    position: absolute;
+    bottom: 15%;
+    left: 50%;
+    transform: translateX(-50%);
+    color: #adeaff;
+    background: #0d171eed;
+    padding: 10px 20px;
+    border-bottom: 2px solid #65d5ec;
+    white-space: nowrap;
+  }
+  #watching:empty {
+    display: none;
+  }
+  @media (max-width: 560px) {
+    #choices {
+      grid-template-columns: 1fr;
+    }
+    #storeBottom {
+      flex-wrap: wrap;
+    }
+  }
+</style>
+<section id="store" hidden>
+  <div id="storeTop">
+    ЗАКУПКА <span id="countdown"></span><b id="wallet"></b>
+  </div>
+  <div id="choices"></div>
+  <div id="storeBottom">
+    Выберите мышью или клавишами 1–8<button id="ready">ГОТОВО　 B</button>
+  </div>
+</section>
+<div id="watching"></div>
 <div id="panel"></div>
 <div id="log"></div>
 <div id="hud"></div>

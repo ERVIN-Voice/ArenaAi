@@ -14,6 +14,7 @@ const http = createServer((q, r) => {
       "art.js",
       "district.js",
       "medina.jpg",
+      "indigo.jpg",
       "stone.jpg",
       "play.js",
       "dusk.jpg",
@@ -62,6 +63,7 @@ function spawn(p) {
   p.ammo[8] = orb;
   p.reserve = p.ammo.map((n) => n * 3);
   p.duck = false;
+  p.look = 0;
   Object.assign(p, {
     x: p.slot * 2 - 2,
     z: p.t ? -22 : 22,
@@ -227,6 +229,7 @@ function tick() {
     if (p.bot) {
       ({ keys, fire, pitch } = think(p, players, bomb, round));
     } else p.a = i.a || 0;
+    p.look = +Math.max(-1.45, Math.min(1.45, pitch)).toFixed(3);
     p.duck = keys.includes("c") && !p.y;
     let f = keys.includes("w") - keys.includes("s"),
       l = keys.includes("d") - keys.includes("a"),

@@ -35,7 +35,7 @@ function drawItems() {
     m.material.opacity = o.life > 0 ? 1 : 0.42 + o.life * 0.08;
   });
 }
-import { shop } from "./rules.js";
+import { shop, viewpoint } from "./rules.js";
 let shopping = false,
   board = false,
   low = false,
@@ -238,9 +238,83 @@ function shot() {
   src.connect(audio.destination);
   src.start();
 }
+let following, cameraId;
+function toggleStore(open) {
+  shopping = open;
+  fire = false;
+  keys.clear();
+  if (open && document.pointerLockElement) document.exitPointerLock();
+  if (!open) store.hidden = true;
+}
+// Ignore the browser's synthetic recenter event after locking the pointer.
+let ignoreWarp = false;
+document.addEventListener("pointerlockchange", () => {
+  ignoreWarp = !!document.pointerLockElement;
+  fire = false;
+});
+function capture() {
+  if (document.pointerLockElement) return;
+  ignoreWarp = true;
+  renderer.domElement.requestPointerLock?.()?.catch(() => {});
+}
+ready.onclick = () => {
+  toggleStore(false);
+  capture();
+};
+const categories = [
+  "Основной",
+  "Основной",
+  "Защита",
+  "Для защиты",
+  "Основной",
+  "Основной",
+  "Запасной",
+  "Предмет",
+];
+const buttons = shop.slice(1, 9).map((item, j) => {
+  const button = document.createElement("button");
+  button.innerHTML = `<kbd>${j + 1}</kbd><b>${item.name}</b><span>${categories[j]}</span><em></em>`;
+  button.onclick = () => {
+    if (shopping && state.freeze) ws.send(JSON.stringify({ buy: j + 1 }));
+  };
+  choices.append(button);
+  return button;
+});
+function renderStore(p) {
+  store.hidden = !shopping || board;
+  if (store.hidden) return;
+  text(wallet, `$${p.cash}`);
+  text(countdown, `РАУНД ${state.round} · ${state.freeze} С`);
+  buttons.forEach((button, j) => {
+    const n = j + 1,
+      price = shop[n].price;
+    const owned =
+      p.primary === n ||
+      (n === 3 && p.armor === 100) ||
+      (n === 4 && p.kit) ||
+      (n === 7 && p.secondary) ||
+      (n === 8 && p.ammo[8]);
+    const blocked = owned
+      ? "Куплено"
+      : n === 4 && !team
+        ? "—"
+        : [1, 2, 5, 6].includes(n) && p.primary
+          ? "Занято"
+          : "";
+    text(button.lastElementChild, blocked || `$${price}`);
+    button.disabled = !!blocked || price > p.cash;
+  });
+}
 function draw(t) {
   requestAnimationFrame(draw);
   if (!me) return;
+  const eye = viewpoint(state.players, me, following);
+  following = eye.id;
+  const yaw = eye === me ? a : eye.a;
+  text(
+    watching,
+    eye === me ? "" : `←   НАБЛЮДЕНИЕ   #${eye.id}   ·   +${eye.h}   →`,
+  );
   drawItems();
   updateEffects(t);
   let g = radar.getContext("2d");
@@ -256,8 +330,8 @@ function draw(t) {
   g.fillStyle = "#60dce3";
   g.fillText("B", 135, 55);
   g.save();
-  g.translate(80 + 3 * me.x, 80 + 3 * me.z);
-  g.rotate(-a);
+  g.translate(80 + 3 * eye.x, 80 + 3 * eye.z);
+  g.rotate(-yaw);
   g.fillStyle = "#afff8f55";
   g.beginPath();
   g.moveTo(0, 0);
@@ -274,10 +348,10 @@ function draw(t) {
   for (let p of state.players) {
     if (!p.h) continue;
     if (p.t === team) {
-      g.fillStyle = p === me ? "lime" : "cyan";
+      g.fillStyle = p === eye ? "lime" : "cyan";
       g.fillRect(77 + 3 * p.x, 77 + 3 * p.z, 6, 6);
     }
-    if (p === me) continue;
+    if (p === eye) continue;
     let m = models[p.id];
     if (!m) {
       m = models[p.id] = createOperatorMesh(p.t);
@@ -296,30 +370,41 @@ function draw(t) {
     m.scale.y = p.duck ? 0.7 : 1;
     m.rotation.y = p.a;
   }
-  cam.position.lerp(temp.set(me.x, (me.duck ? 1.08 : 1.55) + me.y, me.z), 0.5);
-  cam.rotation.set(pitch, a, 0, "YXZ");
-  gun.position.set(
-    0.192,
-    -0.163 + 0.007 * Math.sin(t * 0.012),
-    -0.36 + (performance.now() - last < 80 ? 0.04 : 0),
+  cam.position.lerp(
+    temp.set(eye.x, (eye.duck ? 1.08 : 1.55) + eye.y, eye.z),
+    cameraId === eye.id ? 0.5 : 1,
   );
-  views.forEach((m, i) => (m.visible = i === me.weapon));
-  const zoom = scoped && me.weapon === 5 && me.h && !me.reload;
+  cameraId = eye.id;
+  cam.rotation.set(eye === me ? pitch : eye.look, yaw, 0, "YXZ");
+  const longView = [1, 2, 5, 6].includes(eye.weapon);
+  const sway =
+    Math.hypot(cam.position.x - eye.x, cam.position.z - eye.z) > 0.025
+      ? 0.005
+      : 0.001;
+  gun.position.set(
+    (longView ? 0.205 : 0.192) + sway * Math.sin(t * 0.01),
+    (longView ? -0.211 : -0.163) +
+      0.003 * Math.sin(t * 0.003) +
+      sway * Math.sin(t * 0.02),
+    (longView ? -0.47 : -0.36) + (performance.now() - last < 80 ? 0.026 : 0),
+  );
+  views.forEach((m, i) => (m.visible = i === eye.weapon));
+  const zoom = scoped && eye.weapon === 5 && eye.h && !eye.reload;
   if (cam.fov !== (zoom ? 27 : 76)) {
     cam.fov = zoom ? 27 : 76;
     cam.updateProjectionMatrix();
   }
   cross.classList.toggle("scope", !!zoom);
   text(cross, t < hitUntil ? "×" : "+");
-  gun.rotation.x = me.reload
+  gun.rotation.x = eye.reload
     ? -0.7
-    : me.weapon === 9 && t - last < 160
+    : eye.weapon === 9 && t - last < 160
       ? 0.5
       : 0;
   flash.position.z =
-    [-0.31, -0.67, -0.68, 0, 0, -0.88, -0.68, -0.35][me.weapon] || -0.4;
-  flash.visible = t - last < 48 && me.weapon !== 9;
-  gun.visible = !!me.h && !zoom;
+    [-0.31, -0.67, -0.68, 0, 0, -0.88, -0.68, -0.35][eye.weapon] || -0.4;
+  flash.visible = eye === me && t - last < 48 && eye.weapon !== 9;
+  gun.visible = !!eye.h && !zoom;
   renderer.render(scene, cam);
 }
 go.onclick = () => {
@@ -327,9 +412,9 @@ go.onclick = () => {
   audio = new AudioContext();
   init();
   menu.style.display = "none";
-  renderer.domElement.requestPointerLock?.();
-  renderer.domElement.onclick = () =>
-    renderer.domElement.requestPointerLock?.();
+  renderer.domElement.onclick = () => {
+    if (!shopping) capture();
+  };
   ws = new WebSocket(
     (location.protocol === "https:" ? "wss" : "ws") + "://" + location.host,
   );
@@ -351,12 +436,12 @@ go.onclick = () => {
       return;
     }
     if (state?.round !== data.round) {
-      shopping = !!data.freeze;
+      toggleStore(!!data.freeze);
       a = team ? Math.PI : 0;
       pitch = 0;
       fire = false;
     }
-    if (!data.freeze) shopping = false;
+    if (!data.freeze && shopping) toggleStore(false);
     for (const old of state?.players || []) {
       if (models[old.id] && !data.players.some((q) => q.id === old.id)) {
         let m = models[old.id];
@@ -422,9 +507,10 @@ go.onclick = () => {
       );
     if (p.weapon !== 5 || !p.h) scoped = false;
     me = p;
+    renderStore(p);
     text(
       hud,
-      `${data.score[0]}   /   ${data.freeze ? "Закупка · B · " + data.freeze : (data.bomb ? "🔴 " : "") + data.time + " с"}   /   ${data.score[1]}\n${data.end || (!p.h ? "Вы выбыли до следующего раунда" : p.progress ? "E · " + Math.floor((p.progress / (p.kit ? 30 : 60)) * 100) + "%" : !document.pointerLockElement ? "Нажмите на экран для захвата мыши" : "")}`,
+      `${data.score[0]}   /   ${data.freeze ? "Закупка · B · " + data.freeze : (data.bomb ? "🔴 " : "") + data.time + " с"}   /   ${data.score[1]}\n${data.end || (!p.h ? "Вы выбыли до следующего раунда" : p.progress ? "E · " + Math.floor((p.progress / (p.kit ? 30 : 60)) * 100) + "%" : !shopping && !document.pointerLockElement ? "Нажмите на экран для захвата мыши" : "")}`,
     );
     text(
       stats,
@@ -443,17 +529,7 @@ go.onclick = () => {
                   `${q.t ? "Защита" : "Атака "}  #${q.id} ${q.bot ? "БОТ" : q === p ? " ВЫ" : "   "}  ${q.h ? "●" : "×"}    ${q.k} / ${q.deaths}`,
               )
               .join("\n")
-        : shopping
-          ? `ЗАКУПКА    $${p.cash}    ·    ${data.freeze} с\n` +
-            shop
-              .slice(1, 9)
-              .map(
-                (item, j) =>
-                  `${j + 1}   ${item.name}    ${[p.primary, p.primary, p.armor === 100, p.kit || !team, p.primary, p.primary, p.secondary, p.ammo[8]][j] ? "—" : "$" + item.price}`,
-              )
-              .join("\n") +
-            "\nНажмите цифру · B закрыть"
-          : "",
+        : "",
     );
   };
 };
@@ -477,7 +553,20 @@ onkeydown = (e) => {
   }
   if (e.repeat) return;
   if (e.code === "KeyM") location.reload();
-  if (e.code === "KeyB" && state.freeze) shopping = !shopping;
+  if (!me.h && ["ArrowLeft", "ArrowRight"].includes(e.code)) {
+    following = viewpoint(
+      state.players,
+      me,
+      following,
+      e.code === "ArrowLeft" ? -1 : 1,
+    ).id;
+    return;
+  }
+  if (e.code === "KeyB" && state.freeze) {
+    toggleStore(!shopping);
+    if (!shopping) capture();
+  }
+
   if (e.code === "KeyF") {
     low = !low;
     renderer.shadowMap.enabled = !low;
@@ -499,6 +588,7 @@ onblur = () => {
   fire = false;
 };
 onmousedown = (e) => {
+  if (shopping || !me?.h) return;
   if (e.button === 2) {
     scoped = me?.weapon === 5 && !scoped;
     return;
@@ -511,7 +601,11 @@ onmouseup = (e) => {
   if (e.button === 0) fire = false;
 };
 onmousemove = (e) => {
-  if (document.pointerLockElement || e.buttons & 2) {
+  if (!shopping && me?.h && (document.pointerLockElement || e.buttons & 2)) {
+    if (ignoreWarp) {
+      ignoreWarp = false;
+      return;
+    }
     a -= e.movementX * 0.002;
     pitch = T.MathUtils.clamp(pitch - e.movementY * 0.002, -1.45, 1.45);
   }

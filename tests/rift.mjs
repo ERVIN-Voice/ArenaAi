@@ -52,7 +52,7 @@ test("bots take time to acquire a visible opponent", () => {
   assert.equal(think(bot, [bot, q], null, 1).fire, false);
 });
 
-test('Medina: spawn slots and side routes connect to the courtyards', () => {
+test("Medina: spawn slots and side routes connect to the courtyards", () => {
   for (const z of [-22, 22]) {
     for (const x of [-2, 0, 2]) {
       assert.ok(clear(x, z));
@@ -64,4 +64,25 @@ test('Medina: spawn slots and side routes connect to the courtyards', () => {
       }
     }
   }
+});
+import { viewpoint } from "../public/rules.js";
+test("spectating cycles living allies and stops on respawn", () => {
+  const self = { t: 0, h: 0, id: 1 },
+    players = [
+      self,
+      { t: 1, h: 100, id: 2 },
+      { t: 0, h: 100, id: 3 },
+      { t: 0, h: 0, id: 4 },
+      { t: 0, h: 90, id: 5 },
+    ];
+  assert.equal(viewpoint(players, self).id, 3);
+  assert.equal(viewpoint(players, self, 3, -1).id, 5);
+  assert.equal(viewpoint(players, self, 5, 1).id, 3);
+  players[2].h = 0;
+  assert.equal(viewpoint(players, self, 3).id, 5);
+  players[4].h = 0;
+  assert.equal(viewpoint(players, self, 5), self);
+  self.h = 100;
+  players[4].h = 90;
+  assert.equal(viewpoint(players, self, 5), self);
 });

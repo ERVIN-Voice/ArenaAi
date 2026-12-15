@@ -13,6 +13,7 @@ export function district(scene, box) {
     return map;
   }
   const facade = image("medina.jpg"),
+    indigo = image("indigo.jpg"),
     stone = image("stone.jpg"),
     crate = makeWoodCrateTex();
   crate.colorSpace = T.SRGBColorSpace;
@@ -80,7 +81,7 @@ export function district(scene, box) {
         block(x, y, z, w + 0.2, 0.22, d + 0.2, blue);
       continue;
     }
-    const tex = facade.clone();
+    const tex = (x > 0 || z === -25 ? indigo : facade).clone();
     tex.repeat.set(Math.max(1, Math.round(Math.max(w, d) / 10)), 1);
     tex.needsUpdate = true;
     block(x, h / 2, z, w, h, d, {
@@ -107,6 +108,127 @@ export function district(scene, box) {
             0.65,
             wood,
           );
+    }
+  }
+  // Balconies project above street level; all footpaths stay clear.
+  for (const [x, z, side] of [
+    [-4, 12, 1],
+    [5, 15, -1],
+    [-5, -11, 1],
+    [5, -10, -1],
+  ]) {
+    const iron = 0x353431;
+    block(x + side * 0.47, 3.55, z, 1.05, 0.19, 3.6, trim);
+    for (const y of [3.72, 4.4])
+      block(x + side * 0.95, y, z, 0.06, 0.065, 3.5, iron);
+    for (let j = -8; j <= 8; j++)
+      block(x + side * 0.95, 4.02, z + j * 0.21, 0.034, 0.78, 0.034, iron);
+    for (const dir of [-1, 1]) {
+      block(x + side * 0.49, 4.4, z + dir * 1.7, 0.95, 0.055, 0.05, iron);
+      block(
+        x + side * 0.38,
+        3.27,
+        z + dir * 1.33,
+        0.97,
+        0.12,
+        0.13,
+        wood,
+      ).rotation.z = side * 0.53;
+      for (let j = 0; j < 3; j++) {
+        const px = x + side * (0.22 + 0.235 * j),
+          pz = z + dir * 1.4;
+        block(
+          px,
+          3.77,
+          pz,
+          0,
+          0,
+          0,
+          0xb25531,
+          new T.CylinderGeometry(0.145, 0.095, 0.27, 8),
+        );
+        block(
+          px,
+          3.96,
+          pz,
+          0,
+          0,
+          0,
+          j === 1 ? 0x9f2540 : 0x4a703b,
+          new T.IcosahedronGeometry(0.21, 0),
+        );
+      }
+    }
+    // Indigo and terracotta canvas with contrasting woven trim.
+    for (let i = -5; i <= 5; i++) {
+      const col = i % 2 ? 0xffe5af : side === 1 ? 0xa7381c : 0x136178;
+      block(
+        x + side * 0.76,
+        3.18,
+        z + i * 0.31,
+        1.67,
+        0.045,
+        0.312,
+        col,
+      ).rotation.z = -side * 0.21;
+      block(x + side * 1.56, 2.92, z + i * 0.31, 0.04, 0.2, 0.312, col);
+    }
+  }
+  // Suspended strings curve between the buildings, not across the walking plane.
+  for (const [z, h, flags] of [
+    [15, 6, true],
+    [12, 6.35, false],
+    [-12, 5.65, true],
+    [-13, 6.2, false],
+  ]) {
+    const curve = new T.QuadraticBezierCurve3(
+      new T.Vector3(-5, h, z),
+      new T.Vector3(0, h - 2.5, z - 1),
+      new T.Vector3(5, h + 0.4, z),
+    );
+    block(
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0x332822,
+      new T.TubeGeometry(curve, 22, 0.018, 4, false),
+    );
+    if (flags) {
+      const triangles = [],
+        colors = [];
+      for (let j = 1; j < 17; j++) {
+        const t = j / 18,
+          p = curve.getPoint(t),
+          q = curve.getPoint(t + 0.044),
+          v = curve.getPoint(t + 0.022);
+        v.y -= 0.54;
+        v.z += 0.12 * Math.sin(j * 9);
+        triangles.push(...p.toArray(), ...q.toArray(), ...v.toArray());
+        const tint = new T.Color(
+          [0xba392b, 0xe6a634, 0x167b83, 0xf9e6b9][j % 4],
+        );
+        for (let i = 0; i < 3; i++) colors.push(...tint.toArray());
+      }
+      const cloth = new T.BufferGeometry();
+      cloth.setAttribute(
+        "position",
+        new T.Float32BufferAttribute(triangles, 3),
+      );
+      cloth.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
+      cloth.computeVertexNormals();
+      block(
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        { vertexColors: true, side: T.DoubleSide },
+        cloth,
+      );
     }
   }
   // Carved masonry spans above the walkable openings.
