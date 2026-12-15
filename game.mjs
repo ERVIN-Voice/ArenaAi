@@ -1,3 +1,4 @@
+import { think, resetBot } from "./bots.mjs";
 import { shop, buy, target } from "./public/rules.js";
 import { createServer } from "node:http";
 import { readFile } from "node:fs";
@@ -10,6 +11,7 @@ const http = createServer((q, r) => {
       "index.html",
       "map.js",
       "rules.js",
+      "art.js",
       "play.js",
       "dusk.jpg",
       "three.module.js",
@@ -32,7 +34,9 @@ const http = createServer((q, r) => {
 });
 const net = new WebSocketServer({ server: http, maxPayload: 1024 });
 http.listen(Number(process.env.PORT || 3000), "0.0.0.0");
-let players = [],
+let drops = [],
+  orbs = [],
+  players = [],
   seq = 0,
   score = [0, 0],
   time = 120,
@@ -47,8 +51,12 @@ function spawn(p) {
     p.armor = 0;
     p.kit = false;
   }
-  p.weapon = p.primary;
-  p.ammo = shop.slice(0, 3).map((i) => i.size);
+  resetBot(p);
+  if (!p.h) p.secondary = 0;
+  p.weapon = p.primary || p.secondary;
+  let orb = p.h ? p.ammo[8] : 0;
+  p.ammo = shop.map((i) => i.size || 0);
+  p.ammo[8] = orb;
   p.reserve = p.ammo.map((n) => n * 3);
   p.duck = false;
   Object.assign(p, {
@@ -76,6 +84,28 @@ function add(t, ws) {
   }
   return p;
 }
+function drop(p) {
+  const w = p.primary;
+  if (!w) return;
+  drops.push({ w, x: p.x, z: p.z, ammo: p.ammo[w], reserve: p.reserve[w] });
+  p.primary = 0;
+  p.weapon = p.secondary;
+  p.reload = 0;
+}
+function hurt(p, q, damage, name, head = false) {
+  let blocked = Math.min(q.armor, Math.floor(damage * 0.35));
+  q.armor -= blocked;
+  q.h = Math.max(0, q.h - damage + blocked);
+  p.hit = (p.hit || 0) + 1;
+  if (!q.h) {
+    drop(q);
+    p.k++;
+    q.deaths++;
+    p.cash = Math.min(12000, p.cash + 300);
+    feed.unshift(`#${p.id}  ${name}${head ? " ◆" : ""} → #${q.id}`);
+    feed.length = Math.min(feed.length, 4);
+  }
+}
 function balance() {
   for (let t of [0, 1])
     while (players.filter((p) => p.t === t).length < 3) add(t);
@@ -93,9 +123,17 @@ net.on("connection", (ws) => {
         add(t, ws);
       }
       if (freeze && i.buy) buy(ws.p, i.buy);
-      if (i.slot === 1 || i.slot === 2) {
+      if (i.drop && ws.p.h && !end) drop(ws.p);
+      if (Number.isInteger(i.slot) && i.slot >= 1 && i.slot <= 5) {
         let p = ws.p,
-          w = i.slot === 1 ? p.primary : 0;
+          w = [
+            null,
+            p.primary || p.secondary,
+            p.secondary,
+            9,
+            p.ammo[8] ? 8 : p.weapon,
+            !p.t && !bomb ? 10 : p.weapon,
+          ][i.slot];
         if (w !== p.weapon) {
           p.weapon = w;
           p.reload = 0;
@@ -112,6 +150,18 @@ net.on("connection", (ws) => {
   });
   ws.on("close", () => {
     players = players.filter((p) => p !== ws.p);
+    if (!players.some((p) => !p.bot)) {
+      players = [];
+      score = [0, 0];
+      round = 1;
+      time = 120;
+      freeze = 10;
+      end = "";
+      bomb = null;
+      orbs = [];
+      drops = [];
+      feed = [];
+    }
     balance();
   });
 });
@@ -134,11 +184,37 @@ function tick() {
         for (let p of players)
           Object.assign(p, { k: 0, deaths: 0, h: 0, cash: 3000 });
       }
+      drops = [];
+      orbs = [];
       players.forEach(spawn);
     }
     return;
   }
   time -= 0.05;
+  for (const o of orbs) {
+    if (--o.life > 0) {
+      const x = o.x + o.dx,
+        z = o.z + o.dz;
+      if (clear(x, z, 0.12)) {
+        o.x = x;
+        o.z = z;
+      } else {
+        o.dx = o.dz = 0;
+      }
+      o.y = Math.max(0.15, o.y + o.v);
+      o.v -= 0.042;
+    }
+    if (!o.life) {
+      const owner = players.find((p) => p.id === o.id);
+      if (owner)
+        for (const q of players) {
+          let d = Math.hypot(q.x - o.x, q.z - o.z);
+          if (q.h && q.t !== owner.t && d < 5)
+            hurt(owner, q, Math.ceil(90 * (1 - d / 5)), "Импульс");
+        }
+    }
+  }
+  orbs = orbs.filter((o) => o.life > -5);
   for (let p of players) {
     if (p.h <= 0) continue;
     let i = p.i || {},
@@ -146,31 +222,7 @@ function tick() {
       pitch = i.pitch || 0,
       fire = i.fire;
     if (p.bot) {
-      let enemy = players
-        .filter((q) => q.t !== p.t && q.h > 0)
-        .sort(
-          (a, b) =>
-            Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z),
-        )
-        .find((q) => {
-          p.a = Math.atan2(p.x - q.x, p.z - q.z);
-          return target(p, players)[0];
-        });
-      fire = !!enemy;
-      if (!enemy) {
-        let x = (p.slot - 1) * 22,
-          z = p.t ? 21 : -21;
-        if (bomb && p.t) {
-          x = bomb.x;
-          z = bomb.z;
-        }
-        if (Math.abs(p.x - x) > 1 && Math.abs(p.z) > 17) z = p.z;
-        else if (Math.abs(p.z) < 17 && !bomb) x = p.x;
-        p.a = Math.atan2(p.x - x, p.z - z);
-        keys = "w";
-        if (!clear(p.x - Math.sin(p.a), p.z - Math.cos(p.a))) keys = "wd";
-      }
-      keys += "e";
+      ({ keys, fire, pitch } = think(p, players, bomb, round));
     } else p.a = i.a || 0;
     p.duck = keys.includes("c") && !p.y;
     let f = keys.includes("w") - keys.includes("s"),
@@ -187,41 +239,68 @@ function tick() {
     if (!p.duck && keys.includes(" ") && !p.y) p.v = 0.23;
     p.y = Math.max(0, p.y + p.v);
     p.v -= 0.025;
+    if (!p.primary && keys.includes("e")) {
+      const index = drops.findIndex(
+        (o) => Math.hypot(p.x - o.x, p.z - o.z) < 1.8,
+      );
+      if (index >= 0) {
+        const [o] = drops.splice(index, 1);
+        p.weapon = p.primary = o.w;
+        p.ammo[o.w] = o.ammo;
+        p.reserve[o.w] = o.reserve;
+        p.reload = 0;
+      }
+    }
     const w = p.weapon,
       item = shop[w];
-    if (p.reload) {
-      if (!--p.reload) {
-        let count = Math.min(item.size - p.ammo[w], p.reserve[w]);
-        p.ammo[w] += count;
-        p.reserve[w] -= count;
-      }
-    } else if (
-      p.reserve[w] &&
-      (!p.ammo[w] || (keys.includes("r") && p.ammo[w] < item.size))
-    )
-      p.reload = 36;
-    else if (--p.cd <= 0 && fire && p.ammo[w]) {
-      p.cd = p.bot ? 14 : item.delay;
-      p.ammo[w]--;
-      p.shot = (p.shot || 0) + 1;
-      let [q, d] = target(p, players);
-      if (q) {
-        let y = (p.duck ? 1.08 : 1.55) + p.y + d * Math.tan(pitch) - q.y,
-          scale = q.duck ? 0.7 : 1;
-        if (y > 0 && y < 1.9 * scale && (!p.bot || Math.random() < 0.47)) {
-          let head = y > 1.45 * scale,
-            damage = p.bot ? 15 : item.damage * (head ? 3 : 1),
-            blocked = Math.min(q.armor, Math.floor(damage * 0.35));
-          q.armor -= blocked;
-          q.h = Math.max(0, q.h - damage + blocked);
-          if (!q.h) {
-            p.k++;
-            q.deaths++;
-            p.cash = Math.min(12000, p.cash + 300);
-            feed.unshift(
-              `#${p.id}  ${item.name}${head ? " ◆" : ""}  →  #${q.id}`,
+    if (p.cd > 0) p.cd--;
+    if (w === 8 && fire && !p.cd && p.ammo[8]) {
+      orbs.push({
+        id: p.id,
+        x: p.x,
+        z: p.z,
+        y: 1.4,
+        v: 0.31 + pitch * 0.2,
+        dx: -s * 0.46,
+        dz: -c * 0.46,
+        life: 28,
+      });
+      p.ammo[8] = 0;
+      p.weapon = p.primary || p.secondary;
+      p.cd = 8;
+    } else if (w !== 8 && w !== 10) {
+      if (p.reload) {
+        if (!--p.reload) {
+          const n = Math.min(item.size - p.ammo[w], p.reserve[w]);
+          p.ammo[w] += n;
+          p.reserve[w] -= n;
+        }
+      } else if (
+        p.reserve[w] &&
+        (!p.ammo[w] || (keys.includes("r") && p.ammo[w] < item.size))
+      )
+        p.reload = 36;
+      else if (!p.cd && fire && (w === 9 || p.ammo[w])) {
+        p.cd = p.bot ? 7 : item.delay;
+        if (w !== 9) p.ammo[w]--;
+        p.shot = (p.shot || 0) + 1;
+        for (let j = 0; j < (w === 6 ? 8 : 1); j++) {
+          const [q, d] = target(
+            w === 6 ? { ...p, a: p.a + (j - 3.5) * 0.017 } : p,
+            players,
+          );
+          if (!q || (w === 9 && d > 1.8)) continue;
+          const y = (p.duck ? 1.08 : 1.55) + p.y + d * Math.tan(pitch) - q.y,
+            scale = q.duck ? 0.7 : 1;
+          if (y > 0 && y < 1.9 * scale) {
+            const head = y > 1.45 * scale && w !== 9;
+            hurt(
+              p,
+              q,
+              p.bot ? 15 : item.damage * (head ? 3 : 1),
+              item.name,
+              head,
             );
-            feed.length = Math.min(feed.length, 4);
           }
         }
       }
@@ -266,6 +345,8 @@ setInterval(() => {
   }));
   let data = JSON.stringify({
     players: visible,
+    drops,
+    orbs,
     time: Math.ceil(time),
     score,
     end,

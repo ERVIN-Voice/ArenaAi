@@ -26,3 +26,28 @@ test("nearest visible player and wall occlusion", () => {
   p.x = q.x = 10;
   assert.deepEqual(target(p, [q]), []);
 });
+import { route, think } from "../bots.mjs";
+import { clear } from "../public/map.js";
+test("both teams can reach each site via contiguous walkable cells", () => {
+  for (const z of [-22, 22])
+    for (const x of [-20, 20]) {
+      let p = { x: 0, z };
+      const path = route(p, { x, z: -10 });
+      for (const n of path) {
+        assert.ok(clear(n.x, n.z));
+        assert.ok(Math.hypot(p.x - n.x, p.z - n.z) < 1.42);
+        p = n;
+      }
+      assert.equal(p.x, x);
+      assert.equal(p.z, -10);
+    }
+});
+test("bots take time to acquire a visible opponent", () => {
+  const bot = { t: 0, id: 1, x: 0, z: 20, a: 0, slot: 1 },
+    q = { t: 1, id: 2, x: 0, z: 12, y: 0, h: 100 };
+  let frames = Array.from({ length: 25 }, () => think(bot, [bot, q], null, 1));
+  assert.ok(frames.slice(0, 4).every((f) => !f.fire));
+  assert.ok(frames.some((f) => f.fire));
+  q.z = 22;
+  assert.equal(think(bot, [bot, q], null, 1).fire, false);
+});

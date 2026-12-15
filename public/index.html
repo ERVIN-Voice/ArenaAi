@@ -152,7 +152,7 @@
   </main>
   <footer>
     <button onclick="helpBox.showModal()">⌨　 УПРАВЛЕНИЕ</button>RIFT　 /　 LAN
-    BUILD 02
+    BUILD 03
   </footer>
 </div>
 <dialog id="helpBox">
@@ -160,7 +160,8 @@
   перезарядка<br />Удерживайте E 3 секунды на A/B для установки<br />или рядом с
   зарядом для обезвреживания.<br />Esc — освободить мышь · M — выйти в меню<br />B
   — закупка · 1/2 — смена · Tab — счёт<br />Shift — тихий шаг · C — присесть · F
-  — качество<br />Свободные места занимают боты.<br /><button
+  — качество<br />3 — клинок · 4 — импульс · 5 — модуль<br />G — сброс · E —
+  подбор · ПКМ — оптика «Зенита»<br />Свободные места занимают боты.<br /><button
     onclick="helpBox.close()"
   >
     Закрыть
@@ -203,6 +204,23 @@
 <div id="panel"></div>
 <div id="log"></div>
 <div id="hud"></div>
+<style>
+  #cross.scope {
+    width: 70vmin;
+    height: 70vmin;
+    border: 3px solid #101010;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    box-shadow: 0 0 0 120vmax #000e;
+    pointer-events: none;
+  }
+  #panel {
+    max-height: 95vh;
+    overflow: auto;
+    font-size: clamp(11px, 2vh, 16px);
+  }
+</style>
 <div id="cross">+</div>
 <div id="stats"></div>
 <canvas id="radar" width="160" height="160"></canvas>

@@ -1,3 +1,96 @@
+import {
+  makeSandStoneFloor,
+  makeSandWallTex,
+  makeWoodCrateTex,
+  makeDoorTex,
+  createOperatorMesh,
+  buildModel,
+} from "./art.js";
+const views = [],
+  loot = [],
+  pulses = [];
+let scoped = false,
+  hitUntil = 0;
+function decorate() {
+  const door = makeDoorTex();
+  door.colorSpace = T.SRGBColorSpace;
+  for (const side of [-1, 1]) {
+    for (const z of [-11, 11]) {
+      box(scene, side * 4.99, 1.45, z, 0.1, 2.9, 2.2, { map: door });
+      box(
+        scene,
+        side * 4.45,
+        3.15,
+        z,
+        1.45,
+        0.14,
+        3.4,
+        side > 0 ? 0xb14428 : 0x207672,
+      );
+      for (let j = -1; j <= 1; j++)
+        box(scene, side * 4.45, 3.23, z + j, 1.5, 0.04, 0.27, 0xf4d9a8);
+    }
+    for (let i = 0; i < 9; i++)
+      box(
+        scene,
+        side * 12,
+        4.4,
+        i - 4,
+        3,
+        0.14,
+        0.82,
+        i % 2 ? 0xedc48d : 0xa83d25,
+      );
+    for (const z of [-5, 5])
+      box(scene, side * 12, 4.1, z, 3, 0.25, 0.35, 0x72432c);
+    for (let j = 0; j < 12; j++) {
+      const x = side * (6 + j * 0.95),
+        y = 6.9 - 1.5 * Math.sin(j * 0.28);
+      box(scene, x, y, 0, 1, 0.04, 0.04, 0x241912).rotation.z =
+        -side * 0.43 * Math.cos(j * 0.28);
+      box(
+        scene,
+        x,
+        y - 0.36,
+        0,
+        0.48,
+        0.65,
+        0.045,
+        [0xb03625, 0xe3ac34, 0x137b87][j % 3],
+      );
+    }
+  }
+}
+function drawItems() {
+  for (const m of [...loot, ...pulses]) m.visible = false;
+  state.drops.forEach((o, i) => {
+    if (!loot[i] || loot[i].userData.w !== o.w) {
+      if (loot[i]) scene.remove(loot[i]);
+      const m = (loot[i] = views[o.w].clone());
+      m.userData.w = o.w;
+      m.scale.setScalar(1.8);
+      scene.add(m);
+    }
+    const m = loot[i];
+    m.visible = true;
+    m.rotation.set(0, 1.57, 1.5);
+    m.position.set(o.x, 0.19, o.z);
+  });
+  state.orbs.forEach((o, i) => {
+    let m = pulses[i];
+    if (!m) {
+      m = pulses[i] = new T.Mesh(
+        new T.SphereGeometry(0.15, 12, 8),
+        new T.MeshBasicMaterial({ color: 0xffa42e, transparent: true }),
+      );
+      scene.add(m);
+    }
+    m.visible = true;
+    m.position.set(o.x, o.y, o.z);
+    m.scale.setScalar(o.life > 0 ? 1 : 12 - o.life * 3);
+    m.material.opacity = o.life > 0 ? 1 : 0.42 + o.life * 0.08;
+  });
+}
 import { shop } from "./rules.js";
 let shopping = false,
   board = false,
@@ -33,7 +126,7 @@ function text(node, s) {
   if (node.textContent !== s) node.textContent = s;
 }
 import * as T from "./three.module.js";
-import { walls } from "./map.js";
+import { walls, clear } from "./map.js";
 let team = 0,
   ws,
   id,
@@ -122,15 +215,19 @@ function init() {
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.normalBias = 0.025;
   scene.add(sun);
-  let sand = texture();
+  let sand = makeSandStoneFloor();
+  sand.colorSpace = T.SRGBColorSpace;
   sand.repeat.set(16, 16);
   box(scene, 0, -0.1, 0, 60, 0.2, 60, { map: sand, color: 0xf3d6a9 });
-  let plaster = texture();
+  let plaster = makeSandWallTex(),
+    crate = makeWoodCrateTex();
+  plaster.colorSpace = crate.colorSpace = T.SRGBColorSpace;
+  plaster.wrapS = plaster.wrapT = T.RepeatWrapping;
   plaster.repeat.set(3, 2);
   for (let [x, z, w, d, h] of walls) {
     box(scene, x, h / 2, z, w, h, d, {
-      map: plaster,
-      color: h > 3 ? (x > 0 ? 0xffdda6 : 0xeeb584) : 0xad7845,
+      map: h > 3 ? plaster : crate,
+      color: h > 3 ? (x > 0 ? 0xffdda6 : 0xeeb584) : 0xffffff,
     });
     for (let y of [0.2, h - 0.15])
       box(scene, x, y, z, w + 0.12, 0.2, d + 0.12, h > 3 ? 0xd2a578 : 0x584836);
@@ -184,31 +281,94 @@ function init() {
       );
     }
   }
+  decorate();
   batchMap();
   gun = new T.Group();
   cam.add(gun);
-  for (let [x, y, z, w, h, d, col] of [
-    [0, 0, 0, 0.095, 0.11, 0.46, 0x262933],
-    [0, 0, -0.32, 0.08, 0.08, 0.26, 0x363436],
-    [0, 0.055, -0.05, 0.065, 0.018, 0.52, 0x131518],
-    [0, -0.1, -0.12, 0.065, 0.19, 0.11, 0x222328],
-    [0, 0, -0.54, 0.035, 0.035, 0.22, 0x161619],
-    [0, 0.09, -0.41, 0.015, 0.085, 0.02, 0x121213],
-    [0, -0.067, -0.32, 0.11, 0.09, 0.12, 0x4a4335],
-  ])
-    box(gun, x, y, z, w, h, d, col);
-  for (let i = 0; i < 16; i++)
-    box(gun, 0, 0.069, 0.16 - i * 0.029, 0.07, 0.01, 0.014, 0x414143);
-  box(gun, -0.14, -0.17, -0.19, 0.115, 0.13, 0.4, 0x746049).rotation.set(
-    -0.55,
-    -0.7,
-    0,
-  );
+  [
+    "pistol",
+    "m4a1",
+    "ak47",
+    null,
+    null,
+    "awp",
+    "nova",
+    "pistol",
+    "he",
+    "knife",
+    "c4",
+  ].forEach((kind, i) => {
+    if (!kind) return;
+    const m = (views[i] = buildModel(kind));
+    m.scale.setScalar(i === 7 ? 1.8 : 1.45);
+    gun.add(m);
+  });
+  box(gun, 0, -0.075, -0.02, 0.09, 0.085, 0.14, 0x433f39);
+  box(gun, 0, -0.15, 0.12, 0.1, 0.1, 0.32, 0x484c42).rotation.x = 0.56;
   flash = box(gun, 0, 0, -0.69, 0.08, 0.07, 0.16, 0xffac32);
   flash.material = new T.MeshBasicMaterial({ color: 0xffdd66 });
   models.b = box(scene, 0, 0.17, 0, 0.53, 0.33, 0.42, 0xff4411);
   models.b.castShadow = false;
   requestAnimationFrame(draw);
+}
+const effects = [];
+function burst(p) {
+  if (low || p.weapon >= 8) return;
+  const eye = new T.Vector3(p.x, p.y + (p.duck ? 1.08 : 1.55), p.z),
+    dir = new T.Vector3(-Math.sin(p.a), 0, -Math.cos(p.a));
+  if (p.id === id) cam.getWorldDirection(dir);
+  const start = eye.clone().addScaledVector(dir, 0.6);
+  start.y -= 0.2;
+  let range = 1;
+  while (range < 55 && clear(eye.x + dir.x * range, eye.z + dir.z * range, 0))
+    range += 0.2;
+  const end = eye.addScaledVector(dir, range);
+  const ray = new T.Line(
+    new T.BufferGeometry().setFromPoints([start, end]),
+    new T.LineBasicMaterial({
+      color: 0xffdd77,
+      transparent: true,
+      opacity: 0.6,
+    }),
+  );
+  scene.add(ray);
+  effects.push({ mesh: ray, born: performance.now(), life: 75 });
+  for (let j = 0; j < 5; j++) {
+    let shell = j === 0;
+    if (shell && p.id !== id) continue;
+    const mesh = new T.Mesh(
+      new T.BoxGeometry(0.022, 0.022, shell ? 0.062 : 0.025),
+      new T.MeshBasicMaterial({ color: shell ? 0xb38238 : 0xffba43 }),
+    );
+    mesh.position.copy(shell ? start : end);
+    scene.add(mesh);
+    effects.push({
+      mesh,
+      born: performance.now(),
+      life: shell ? 440 : 200,
+      v: new T.Vector3(
+        shell ? -dir.z : Math.random() * 2 - 1,
+        1 + Math.random(),
+        shell ? dir.x : Math.random() * 2 - 1,
+      ),
+    });
+  }
+}
+function updateEffects(t) {
+  for (let i = effects.length - 1; i >= 0; i--) {
+    const { mesh, born, life, v } = effects[i],
+      age = t - born;
+    if (age > life) {
+      scene.remove(mesh);
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+      effects.splice(i, 1);
+    } else if (v) {
+      mesh.position.addScaledVector(v, 0.016);
+      v.y -= 0.18;
+      mesh.rotation.x += 0.3;
+    }
+  }
 }
 function shot() {
   let b = audio.createBuffer(1, 8000, 44100),
@@ -223,6 +383,8 @@ function shot() {
 function draw(t) {
   requestAnimationFrame(draw);
   if (!me) return;
+  drawItems();
+  updateEffects(t);
   let g = radar.getContext("2d");
   g.fillStyle = "#111c";
   g.fillRect(0, 0, 160, 160);
@@ -249,19 +411,17 @@ function draw(t) {
     if (p === me) continue;
     let m = models[p.id];
     if (!m) {
-      m = models[p.id] = new T.Group();
+      m = models[p.id] = createOperatorMesh(p.t);
       scene.add(m);
-      let col = p.t ? 0x29456a : 0x9b4828;
-      box(m, 0, 1, 0, 0.64, 0.78, 0.42, col);
-      box(m, 0, 1.58, 0, 0.39, 0.45, 0.39, 0x28252a);
-      box(m, 0, 1.77, 0, 0.46, 0.2, 0.46, col);
-      box(m, 0, 1.61, -0.2, 0.32, 0.08, 0.05, 0xd68b45);
-      for (let s of [-1, 1]) {
-        box(m, s * 0.17, 0.36, 0, 0.25, 0.72, 0.29, 0x373534);
-        box(m, s * 0.34, 1.21, -0.19, 0.19, 0.23, 0.65, col);
-      }
-      box(m, 0.2, 1.33, -0.48, 0.14, 0.14, 0.84, 0x202126);
+      m.position.set(p.x, p.y, p.z);
+      m.children.forEach((c) => (c.castShadow = false));
     }
+    const stride =
+      Math.hypot(p.x - m.position.x, p.z - m.position.z) > 0.025
+        ? Math.sin(t * 0.016) * 0.42
+        : 0;
+    m.userData.legL.rotation.x = stride;
+    m.userData.legR.rotation.x = -stride;
     m.visible = true;
     m.position.lerp(temp.set(p.x, p.y, p.z), 0.42);
     m.scale.y = p.duck ? 0.7 : 1;
@@ -274,10 +434,23 @@ function draw(t) {
     -0.2 + 0.007 * Math.sin(t * 0.012),
     -0.36 + (performance.now() - last < 80 ? 0.04 : 0),
   );
-  gun.scale.z = [0.45, 0.78, 1][me.weapon];
-  gun.rotation.x = me.reload ? -0.7 : 0;
-  flash.visible = performance.now() - last < 48;
-  gun.visible = !!me.h;
+  views.forEach((m, i) => (m.visible = i === me.weapon));
+  const zoom = scoped && me.weapon === 5 && me.h && !me.reload;
+  if (cam.fov !== (zoom ? 27 : 76)) {
+    cam.fov = zoom ? 27 : 76;
+    cam.updateProjectionMatrix();
+  }
+  cross.classList.toggle("scope", !!zoom);
+  text(cross, t < hitUntil ? "×" : "+");
+  gun.rotation.x = me.reload
+    ? -0.7
+    : me.weapon === 9 && t - last < 160
+      ? 0.5
+      : 0;
+  flash.position.z =
+    [-0.31, -0.67, -0.68, 0, 0, -0.88, -0.68, -0.35][me.weapon] || -0.4;
+  flash.visible = t - last < 48 && me.weapon !== 9;
+  gun.visible = !!me.h && !zoom;
   renderer.render(scene, cam);
 }
 go.onclick = () => {
@@ -358,19 +531,26 @@ go.onclick = () => {
         break;
       }
     }
+    if (state)
+      for (const q of data.players) {
+        const old = state.players.find((o) => o.id === q.id);
+        if (old && old.shot !== q.shot) burst(q);
+      }
     state = data;
     let p = data.players.find((p) => p.id === id);
     if (!p) return;
+    if (me && p.hit !== me.hit) hitUntil = performance.now() + 180;
     if (me && p.shot !== me.shot) {
       shot();
       last = performance.now();
-      pitch += 0.012;
+      if (p.weapon !== 9) pitch += 0.012;
     }
     if (me && p.h < me.h)
       document.body.animate(
         [{ filter: "sepia(1) saturate(5)" }, { filter: "none" }],
         250,
       );
+    if (p.weapon !== 5 || !p.h) scoped = false;
     me = p;
     text(
       hud,
@@ -378,7 +558,7 @@ go.onclick = () => {
     );
     text(
       stats,
-      `#${id}  ${team ? "ЗАЩИТА" : "АТАКА"}   + ${p.h}   ◇ ${p.armor}   $${p.cash}   ${shop[p.weapon].name}  ${p.reload ? "Перезарядка" : p.ammo[p.weapon] + " / " + p.reserve[p.weapon]}  ${low ? "ECO" : ""}`,
+      `#${id}  ${team ? "ЗАЩИТА" : "АТАКА"}   + ${p.h}   ◇ ${p.armor}   $${p.cash}   ${shop[p.weapon].name}  ${p.weapon >= 8 ? "" : p.reload ? "Перезарядка" : p.ammo[p.weapon] + " / " + p.reserve[p.weapon]}  ${low ? "ECO" : ""}`,
     );
     text(log, data.feed.join("\n"));
     text(
@@ -396,10 +576,10 @@ go.onclick = () => {
         : shopping
           ? `ЗАКУПКА    $${p.cash}    ·    ${data.freeze} с\n` +
             shop
-              .slice(1, team ? 5 : 4)
+              .slice(1, 9)
               .map(
                 (item, j) =>
-                  `${j + 1}   ${item.name}    ${[p.primary, p.primary, p.armor === 100, p.kit][j] ? "—" : "$" + item.price}`,
+                  `${j + 1}   ${item.name}    ${[p.primary, p.primary, p.armor === 100, p.kit || !team, p.primary, p.primary, p.secondary, p.ammo[8]][j] ? "—" : "$" + item.price}`,
               )
               .join("\n") +
             "\nНажмите цифру · B закрыть"
@@ -434,7 +614,8 @@ onkeydown = (e) => {
     renderer.shadowMap.needsUpdate = true;
     onresize();
   }
-  if (/^Digit[1-4]$/.test(e.code))
+  if (e.code === "KeyG" && !shopping) ws.send(JSON.stringify({ drop: true }));
+  if (/^Digit[1-8]$/.test(e.code))
     ws.send(JSON.stringify({ [shopping ? "buy" : "slot"]: +e.code.at(-1) }));
   if (binding[e.code]) keys.add(binding[e.code]);
 };
@@ -447,11 +628,18 @@ onblur = () => {
   keys.clear();
   fire = false;
 };
-onmousedown = (e) =>
-  (fire =
+onmousedown = (e) => {
+  if (e.button === 2) {
+    scoped = me?.weapon === 5 && !scoped;
+    return;
+  }
+  fire =
     (!!document.pointerLockElement || e.target === renderer?.domElement) &&
-    e.button === 0);
-onmouseup = () => (fire = false);
+    e.button === 0;
+};
+onmouseup = (e) => {
+  if (e.button === 0) fire = false;
+};
 onmousemove = (e) => {
   if (document.pointerLockElement || e.buttons & 2) {
     a -= e.movementX * 0.002;

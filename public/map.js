@@ -17,6 +17,12 @@ for (let s of [-1, 1]) {
     [s * 2, s * 6, 2, 2, 2],
   );
 }
+// Bazaar colonnades and staggered courtyard entrances.
+for (const side of [-1, 1]) {
+  for (const z of [-5, 5]) walls.push([side * 12, z, 1, 1, 4]);
+  walls.push([side * 16, side * 5, 2, 1, 2.4], [side * 12, side * 19, 4, 2, 2]);
+}
+walls.push([-22, 7, 2, 3, 2.5], [22, -5, 2, 2, 2.5]);
 export function clear(x, z, r = 0.35) {
   return !walls.some(
     ([a, b, w, d]) =>
