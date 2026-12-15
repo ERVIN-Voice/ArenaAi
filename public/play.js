@@ -1,3 +1,37 @@
+import { shop } from "./rules.js";
+let shopping = false,
+  board = false,
+  low = false,
+  previousInput = "",
+  stepTime = 0;
+const temp = new T.Vector3();
+function batchMap() {
+  const groups = new Map();
+  for (const mesh of [...scene.children]) {
+    if (mesh.geometry?.type !== "BoxGeometry" || mesh.material.map) continue;
+    let color = mesh.material.color.getHex();
+    if (!groups.has(color)) groups.set(color, []);
+    groups.get(color).push(mesh);
+  }
+  const cube = new T.BoxGeometry();
+  for (const meshes of groups.values()) {
+    const batch = new T.InstancedMesh(cube, meshes[0].material, meshes.length);
+    meshes.forEach((m, i) => {
+      const { width, height, depth } = m.geometry.parameters;
+      m.scale.set(width, height, depth);
+      m.updateMatrix();
+      batch.setMatrixAt(i, m.matrix);
+      scene.remove(m);
+      m.geometry.dispose();
+      if (i) m.material.dispose();
+    });
+    batch.castShadow = batch.receiveShadow = true;
+    scene.add(batch);
+  }
+}
+function text(node, s) {
+  if (node.textContent !== s) node.textContent = s;
+}
 import * as T from "./three.module.js";
 import { walls } from "./map.js";
 let team = 0,
@@ -29,7 +63,8 @@ function box(parent, x, y, z, w, h, d, color, geo) {
   );
   mesh.position.set(x, y, z);
   parent.add(mesh);
-  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.castShadow = parent === scene;
+  mesh.receiveShadow = true;
   return mesh;
 }
 function texture(sign) {
@@ -60,9 +95,14 @@ function init() {
   scene.add(cam);
   renderer = new T.WebGLRenderer({ antialias: true });
   renderer.shadowMap.enabled = true;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
   renderer.shadowMap.type = T.PCFShadowMap;
   document.body.append(renderer.domElement);
   onresize = () => {
+    renderer.setPixelRatio(
+      Math.min(low ? 0.7 : 1, Math.sqrt(2100000 / (innerWidth * innerHeight))),
+    );
     renderer.setSize(innerWidth, innerHeight);
     cam.aspect = innerWidth / innerHeight;
     cam.updateProjectionMatrix();
@@ -144,6 +184,7 @@ function init() {
       );
     }
   }
+  batchMap();
   gun = new T.Group();
   cam.add(gun);
   for (let [x, y, z, w, h, d, col] of [
@@ -166,6 +207,7 @@ function init() {
   flash = box(gun, 0, 0, -0.69, 0.08, 0.07, 0.16, 0xffac32);
   flash.material = new T.MeshBasicMaterial({ color: 0xffdd66 });
   models.b = box(scene, 0, 0.17, 0, 0.53, 0.33, 0.42, 0xff4411);
+  models.b.castShadow = false;
   requestAnimationFrame(draw);
 }
 function shot() {
@@ -221,16 +263,18 @@ function draw(t) {
       box(m, 0.2, 1.33, -0.48, 0.14, 0.14, 0.84, 0x202126);
     }
     m.visible = true;
-    m.position.lerp(new T.Vector3(p.x, p.y, p.z), 0.42);
+    m.position.lerp(temp.set(p.x, p.y, p.z), 0.42);
+    m.scale.y = p.duck ? 0.7 : 1;
     m.rotation.y = p.a;
   }
-  cam.position.lerp(new T.Vector3(me.x, 1.55 + me.y, me.z), 0.5);
+  cam.position.lerp(temp.set(me.x, (me.duck ? 1.08 : 1.55) + me.y, me.z), 0.5);
   cam.rotation.set(pitch, a, 0, "YXZ");
   gun.position.set(
     0.22,
     -0.2 + 0.007 * Math.sin(t * 0.012),
     -0.36 + (performance.now() - last < 80 ? 0.04 : 0),
   );
+  gun.scale.z = [0.45, 0.78, 1][me.weapon];
   gun.rotation.x = me.reload ? -0.7 : 0;
   flash.visible = performance.now() - last < 48;
   gun.visible = !!me.h;
@@ -264,6 +308,56 @@ go.onclick = () => {
       id = data.id;
       return;
     }
+    if (state?.round !== data.round) {
+      shopping = !!data.freeze;
+      a = team ? Math.PI : 0;
+      pitch = 0;
+      fire = false;
+    }
+    if (!data.freeze) shopping = false;
+    for (const old of state?.players || []) {
+      if (models[old.id] && !data.players.some((q) => q.id === old.id)) {
+        let m = models[old.id];
+        scene.remove(m);
+        m.children.forEach((c) => {
+          c.material.dispose();
+          c.geometry.dispose();
+        });
+        delete models[old.id];
+      }
+    }
+    if (
+      me &&
+      state?.round === data.round &&
+      !data.freeze &&
+      performance.now() - stepTime > 310
+    ) {
+      for (const q of data.players) {
+        const old = state.players.find((o) => o.id === q.id);
+        if (
+          !old ||
+          !q.h ||
+          q.y ||
+          q.duck ||
+          Math.hypot(old.x - q.x, old.z - q.z) < 0.135
+        )
+          continue;
+        const distance = Math.hypot(me.x - q.x, me.z - q.z);
+        if (distance > 11) continue;
+        const tone = audio.createOscillator(),
+          gain = audio.createGain(),
+          now = audio.currentTime;
+        tone.frequency.setValueAtTime(135, now);
+        tone.frequency.exponentialRampToValueAtTime(45, now + 0.09);
+        gain.gain.setValueAtTime(0.1 / (1 + distance * 0.3), now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+        tone.connect(gain).connect(audio.destination);
+        tone.start();
+        tone.stop(now + 0.11);
+        stepTime = performance.now();
+        break;
+      }
+    }
     state = data;
     let p = data.players.find((p) => p.id === id);
     if (!p) return;
@@ -278,30 +372,105 @@ go.onclick = () => {
         250,
       );
     me = p;
-    hud.innerText = `${data.score[0]}　 ${data.bomb ? "🔴 " : ""}${Math.ceil(data.time)} с　 ${data.score[1]}\n${data.end || (!p.h ? "Вы выбыли до следующего раунда" : p.progress ? "E · " + Math.floor((p.progress / 60) * 100) + "%" : !document.pointerLockElement ? "Нажмите на экран для захвата мыши" : "")}`;
-    stats.innerText = `${team ? "ЗАЩИТА" : "АТАКА"}　 + ${p.h}　 •　${p.reload ? "Перезарядка" : p.m + " / 30"}　 × ${p.k}`;
+    text(
+      hud,
+      `${data.score[0]}   /   ${data.freeze ? "Закупка · B · " + data.freeze : (data.bomb ? "🔴 " : "") + data.time + " с"}   /   ${data.score[1]}\n${data.end || (!p.h ? "Вы выбыли до следующего раунда" : p.progress ? "E · " + Math.floor((p.progress / (p.kit ? 30 : 60)) * 100) + "%" : !document.pointerLockElement ? "Нажмите на экран для захвата мыши" : "")}`,
+    );
+    text(
+      stats,
+      `#${id}  ${team ? "ЗАЩИТА" : "АТАКА"}   + ${p.h}   ◇ ${p.armor}   $${p.cash}   ${shop[p.weapon].name}  ${p.reload ? "Перезарядка" : p.ammo[p.weapon] + " / " + p.reserve[p.weapon]}  ${low ? "ECO" : ""}`,
+    );
+    text(log, data.feed.join("\n"));
+    text(
+      panel,
+      board
+        ? `РАУНД ${data.round} · ДО 7 ПОБЕД      К / С\n` +
+            data.players
+              .slice()
+              .sort((a, b) => a.t - b.t || b.k - a.k)
+              .map(
+                (q) =>
+                  `${q.t ? "Защита" : "Атака "}  #${q.id} ${q.bot ? "БОТ" : q === p ? " ВЫ" : "   "}  ${q.h ? "●" : "×"}    ${q.k} / ${q.deaths}`,
+              )
+              .join("\n")
+        : shopping
+          ? `ЗАКУПКА    $${p.cash}    ·    ${data.freeze} с\n` +
+            shop
+              .slice(1, team ? 5 : 4)
+              .map(
+                (item, j) =>
+                  `${j + 1}   ${item.name}    ${[p.primary, p.primary, p.armor === 100, p.kit][j] ? "—" : "$" + item.price}`,
+              )
+              .join("\n") +
+            "\nНажмите цифру · B закрыть"
+          : "",
+    );
   };
 };
-onkeydown = (e) => {
-  if (e.code === "KeyM" && ws) location.reload();
-  keys.add(e.code === "Space" ? " " : e.code.slice(3).toLowerCase());
+const binding = {
+  KeyW: "w",
+  KeyS: "s",
+  KeyD: "d",
+  KeyA: "a",
+  KeyC: "c",
+  KeyE: "e",
+  KeyR: "r",
+  Space: " ",
+  ShiftLeft: "q",
+  ShiftRight: "q",
 };
-onkeyup = (e) =>
-  keys.delete(e.code === "Space" ? " " : e.code.slice(3).toLowerCase());
+onkeydown = (e) => {
+  if (!me) return;
+  if (e.code === "Tab") {
+    e.preventDefault();
+    board = true;
+  }
+  if (e.repeat) return;
+  if (e.code === "KeyM") location.reload();
+  if (e.code === "KeyB" && state.freeze) shopping = !shopping;
+  if (e.code === "KeyF") {
+    low = !low;
+    renderer.shadowMap.enabled = !low;
+    renderer.shadowMap.needsUpdate = true;
+    onresize();
+  }
+  if (/^Digit[1-4]$/.test(e.code))
+    ws.send(JSON.stringify({ [shopping ? "buy" : "slot"]: +e.code.at(-1) }));
+  if (binding[e.code]) keys.add(binding[e.code]);
+};
+onkeyup = (e) => {
+  if (e.code === "Tab") board = false;
+  keys.delete(binding[e.code]);
+};
 onblur = () => {
+  board = false;
   keys.clear();
   fire = false;
 };
-onmousedown = (e) => (fire = (!!document.pointerLockElement || e.target === renderer?.domElement) && e.button === 0);
+onmousedown = (e) =>
+  (fire =
+    (!!document.pointerLockElement || e.target === renderer?.domElement) &&
+    e.button === 0);
 onmouseup = () => (fire = false);
 onmousemove = (e) => {
-  if (document.pointerLockElement || (e.buttons & 2)) {
+  if (document.pointerLockElement || e.buttons & 2) {
     a -= e.movementX * 0.002;
     pitch = T.MathUtils.clamp(pitch - e.movementY * 0.002, -1.45, 1.45);
   }
 };
 setInterval(() => {
-  if (ws?.readyState === 1)
-    ws.send(JSON.stringify({ team, a, pitch, keys: [...keys].join(""), fire }));
+  if (ws?.readyState !== 1) return;
+  let input = JSON.stringify({
+    a,
+    pitch,
+    keys: [...keys].join(""),
+    fire: fire && !shopping,
+  });
+  if (input !== previousInput) {
+    ws.send(input);
+    previousInput = input;
+  }
 }, 33);
-oncontextmenu = e => {if(ws)e.preventDefault()};
+oncontextmenu = (e) => {
+  if (ws) e.preventDefault();
+};

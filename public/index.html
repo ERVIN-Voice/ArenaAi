@@ -152,15 +152,56 @@
   </main>
   <footer>
     <button onclick="helpBox.showModal()">⌨　 УПРАВЛЕНИЕ</button>RIFT　 /　 LAN
-    BUILD 01
+    BUILD 02
   </footer>
 </div>
 <dialog id="helpBox">
   WASD — движение · Пробел — прыжок<br />Мышь — обзор · ЛКМ — огонь · R —
   перезарядка<br />Удерживайте E 3 секунды на A/B для установки<br />или рядом с
-  зарядом для обезвреживания.<br />Esc — освободить мышь · M — выйти в меню<br />Свободные
-  места занимают боты.<br /><button onclick="helpBox.close()">Закрыть</button>
+  зарядом для обезвреживания.<br />Esc — освободить мышь · M — выйти в меню<br />B
+  — закупка · 1/2 — смена · Tab — счёт<br />Shift — тихий шаг · C — присесть · F
+  — качество<br />Свободные места занимают боты.<br /><button
+    onclick="helpBox.close()"
+  >
+    Закрыть
+  </button>
 </dialog>
+<style>
+  #panel,
+  #log {
+    position: absolute;
+    background: #10171eee;
+    white-space: pre;
+    line-height: 2;
+    padding: 14px 24px;
+    pointer-events: none;
+    border-left: 3px solid orange;
+  }
+  #panel {
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    font: bold 16px/2 monospace;
+    z-index: 2;
+  }
+  #log {
+    right: 2%;
+    top: 3%;
+    font-size: 12px;
+  }
+  #log:empty,
+  #panel:empty {
+    display: none;
+  }
+  #stats {
+    font-size: 17px;
+  }
+  #hud {
+    white-space: pre-line;
+  }
+</style>
+<div id="panel"></div>
+<div id="log"></div>
 <div id="hud"></div>
 <div id="cross">+</div>
 <div id="stats"></div>

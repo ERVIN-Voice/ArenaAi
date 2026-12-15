@@ -1,3 +1,4 @@
+import { shop, buy, target } from "./public/rules.js";
 import { createServer } from "node:http";
 import { readFile } from "node:fs";
 import { WebSocketServer } from "ws";
@@ -8,6 +9,7 @@ const http = createServer((q, r) => {
     ![
       "index.html",
       "map.js",
+      "rules.js",
       "play.js",
       "dusk.jpg",
       "three.module.js",
@@ -29,14 +31,26 @@ const http = createServer((q, r) => {
   );
 });
 const net = new WebSocketServer({ server: http, maxPayload: 1024 });
-http.listen(3000, "0.0.0.0");
+http.listen(Number(process.env.PORT || 3000), "0.0.0.0");
 let players = [],
   seq = 0,
   score = [0, 0],
   time = 120,
+  freeze = 10,
+  round = 1,
+  feed = [],
   end = "",
   bomb = null;
 function spawn(p) {
+  if (!p.h) {
+    p.primary = p.bot ? 1 : 0;
+    p.armor = 0;
+    p.kit = false;
+  }
+  p.weapon = p.primary;
+  p.ammo = shop.slice(0, 3).map((i) => i.size);
+  p.reserve = p.ammo.map((n) => n * 3);
+  p.duck = false;
   Object.assign(p, {
     x: p.slot * 2 - 2,
     z: p.t ? -22 : 22,
@@ -44,7 +58,7 @@ function spawn(p) {
     v: 0,
     y: 0,
     h: 100,
-    m: 30,
+
     reload: 0,
     cd: 0,
     progress: 0,
@@ -53,7 +67,7 @@ function spawn(p) {
 function add(t, ws) {
   let slot = 0;
   while (players.some((p) => p.t === t && p.slot === slot)) slot++;
-  let p = { id: ++seq, t, slot, k: 0, bot: !ws };
+  let p = { id: ++seq, t, slot, k: 0, deaths: 0, cash: 3000, bot: !ws };
   spawn(p);
   players.push(p);
   if (ws) {
@@ -78,6 +92,16 @@ net.on("connection", (ws) => {
         players.splice(players.indexOf(bot), 1);
         add(t, ws);
       }
+      if (freeze && i.buy) buy(ws.p, i.buy);
+      if (i.slot === 1 || i.slot === 2) {
+        let p = ws.p,
+          w = i.slot === 1 ? p.primary : 0;
+        if (w !== p.weapon) {
+          p.weapon = w;
+          p.reload = 0;
+          p.cd = 5;
+        }
+      }
       if (
         Number.isFinite(i.a) &&
         Number.isFinite(i.pitch) &&
@@ -91,26 +115,25 @@ net.on("connection", (ws) => {
     balance();
   });
 });
-function target(p) {
-  let dx = -Math.sin(p.a),
-    dz = -Math.cos(p.a);
-  for (let d = 0.2; d < 65; d += 0.15) {
-    let x = p.x + dx * d,
-      z = p.z + dz * d;
-    if (!clear(x, z, 0)) break;
-    let q = players.find(
-      (q) => q.t !== p.t && q.h > 0 && Math.hypot(x - q.x, z - q.z) < 0.41,
-    );
-    if (q) return [q, d];
-  }
-  return [];
-}
 function tick() {
+  if (freeze) {
+    freeze = Math.max(0, freeze - 0.05);
+    return;
+  }
   if (end) {
     if ((time -= 0.05) <= 0) {
       end = "";
       bomb = null;
       time = 120;
+      round++;
+      freeze = 10;
+      feed = [];
+      if (score.includes(7)) {
+        score = [0, 0];
+        round = 1;
+        for (let p of players)
+          Object.assign(p, { k: 0, deaths: 0, h: 0, cash: 3000 });
+      }
       players.forEach(spawn);
     }
     return;
@@ -131,7 +154,7 @@ function tick() {
         )
         .find((q) => {
           p.a = Math.atan2(p.x - q.x, p.z - q.z);
-          return target(p)[0];
+          return target(p, players)[0];
         });
       fire = !!enemy;
       if (!enemy) {
@@ -149,31 +172,57 @@ function tick() {
       }
       keys += "e";
     } else p.a = i.a || 0;
+    p.duck = keys.includes("c") && !p.y;
     let f = keys.includes("w") - keys.includes("s"),
       l = keys.includes("d") - keys.includes("a"),
-      speed = (p.bot ? 0.14 : 0.26) / Math.max(1, Math.hypot(f, l)),
+      speed =
+        (p.bot ? 0.14 : p.duck ? 0.095 : keys.includes("q") ? 0.13 : 0.26) /
+        Math.max(1, Math.hypot(f, l)),
       c = Math.cos(p.a),
       s = Math.sin(p.a),
       x = p.x + (l * c - f * s) * speed,
       z = p.z - (f * c + l * s) * speed;
     if (clear(x, p.z)) p.x = x;
     if (clear(p.x, z)) p.z = z;
-    if (keys.includes(" ") && !p.y) p.v = 0.23;
+    if (!p.duck && keys.includes(" ") && !p.y) p.v = 0.23;
     p.y = Math.max(0, p.y + p.v);
     p.v -= 0.025;
+    const w = p.weapon,
+      item = shop[w];
     if (p.reload) {
-      if (!--p.reload) p.m = 30;
-    } else if (!p.m || (keys.includes("r") && p.m < 30)) p.reload = 36;
-    else if (--p.cd <= 0 && fire) {
-      p.cd = p.bot ? 14 : 2;
-      p.m--;
+      if (!--p.reload) {
+        let count = Math.min(item.size - p.ammo[w], p.reserve[w]);
+        p.ammo[w] += count;
+        p.reserve[w] -= count;
+      }
+    } else if (
+      p.reserve[w] &&
+      (!p.ammo[w] || (keys.includes("r") && p.ammo[w] < item.size))
+    )
+      p.reload = 36;
+    else if (--p.cd <= 0 && fire && p.ammo[w]) {
+      p.cd = p.bot ? 14 : item.delay;
+      p.ammo[w]--;
       p.shot = (p.shot || 0) + 1;
-      let [q, d] = target(p);
+      let [q, d] = target(p, players);
       if (q) {
-        let y = 1.55 + p.y + d * Math.tan(pitch) - q.y;
-        if (y > 0 && y < 1.9 && (!p.bot || Math.random() < 0.47)) {
-          q.h = Math.max(0, q.h - (p.bot ? 15 : y > 1.45 ? 100 : 34));
-          if (!q.h) p.k++;
+        let y = (p.duck ? 1.08 : 1.55) + p.y + d * Math.tan(pitch) - q.y,
+          scale = q.duck ? 0.7 : 1;
+        if (y > 0 && y < 1.9 * scale && (!p.bot || Math.random() < 0.47)) {
+          let head = y > 1.45 * scale,
+            damage = p.bot ? 15 : item.damage * (head ? 3 : 1),
+            blocked = Math.min(q.armor, Math.floor(damage * 0.35));
+          q.armor -= blocked;
+          q.h = Math.max(0, q.h - damage + blocked);
+          if (!q.h) {
+            p.k++;
+            q.deaths++;
+            p.cash = Math.min(12000, p.cash + 300);
+            feed.unshift(
+              `#${p.id}  ${item.name}${head ? " ◆" : ""}  →  #${q.id}`,
+            );
+            feed.length = Math.min(feed.length, 4);
+          }
         }
       }
     }
@@ -183,7 +232,7 @@ function tick() {
       ((!p.t && !bomb && site) ||
         (p.t && bomb && Math.hypot(p.x - bomb.x, p.z - bomb.z) < 3))
     ) {
-      if (++p.progress >= 60) {
+      if (++p.progress >= (p.kit ? 30 : 60)) {
         if (p.t) {
           finish(1);
           return;
@@ -199,14 +248,32 @@ function tick() {
 }
 function finish(t) {
   score[t]++;
+  for (let p of players)
+    p.cash = Math.min(12000, p.cash + (p.t === t ? 2500 : 1500));
   end = t ? "Победа защиты" : "Победа атаки";
+  if (score[t] === 7) end += " · МАТЧ ЗАВЕРШЁН";
   time = 4;
 }
 setInterval(() => {
   if (!players.some((p) => !p.bot)) return;
   tick();
-  let data = JSON.stringify({ players, time, score, end, bomb }, (k, v) =>
-    k === "i" ? undefined : v,
-  );
-  for (let w of net.clients) if (w.p && w.readyState === 1) w.send(data);
+  let visible = players.map(({ i, v, cd, slot, x, z, y, a, ...p }) => ({
+    ...p,
+    x: +x.toFixed(3),
+    z: +z.toFixed(3),
+    y: +y.toFixed(3),
+    a: +a.toFixed(4),
+  }));
+  let data = JSON.stringify({
+    players: visible,
+    time: Math.ceil(time),
+    score,
+    end,
+    bomb,
+    freeze: Math.ceil(freeze),
+    round,
+    feed,
+  });
+  for (let w of net.clients)
+    if (w.p && w.readyState === 1 && w.bufferedAmount < 8192) w.send(data);
 }, 50);
