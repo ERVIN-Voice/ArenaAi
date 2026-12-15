@@ -1,3 +1,4 @@
+import { randomUUID, createHash } from "node:crypto";
 import { resetMotion, advance } from "./movement.mjs";
 import { think, resetBot } from "./bots.mjs";
 import {
@@ -14,6 +15,19 @@ import { WebSocketServer } from "ws";
 import { arenas } from "./public/map.js";
 const http = createServer((q, r) => {
   let f = q.url.split("?")[0].slice(1) || "index.html";
+  if (f === "servers") {
+    r.writeHead(200, {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+    });
+    return r.end(
+      JSON.stringify(
+        [...rooms.values()]
+          .filter((room) => room.info && room.count().some(Boolean))
+          .map((room) => ({ ...room.info, teams: room.count() })),
+      ),
+    );
+  }
   if (f === "rooms") {
     r.setHeader("Cache-Control", "no-store");
     r.setHeader("Content-Type", "application/json");
@@ -81,11 +95,48 @@ net.on("connection", (ws, req) => {
   const arena = Object.hasOwn(arenas, params.get("map"))
     ? arenas[params.get("map")]
     : arenas.medina;
+  if (params.has("join")) {
+    const room = rooms.get(params.get("join"));
+    if (!room?.info) return ws.close(4004);
+    return room.connect(ws);
+  }
+  if (params.has("create")) {
+    if (rooms.size >= 48) return ws.close(4003);
+    const id = randomUUID(),
+      name = nickname(
+        params.get("create"),
+        [...rooms.values()].filter((r) => r.info).map((r) => r.info),
+      );
+    const room = createRoom(mode, arena, { id, name, map: arena.id, mode }, ws);
+    rooms.set(id, room);
+    return room.connect(ws);
+  }
   const id = arena.id + ":" + mode;
   if (!rooms.has(id)) rooms.set(id, createRoom(mode, arena));
   rooms.get(id).connect(ws);
 });
-function createRoom(mode, arena) {
+// No command catalogue or code strings are sent to browsers.
+const actions = new Map([
+  [
+    "9fb1437975f1184cb8478ac981a93d9017fdaaac847523baae38b02204e09ddd",
+    (p) => {
+      p.cash = 12000;
+    },
+  ],
+  [
+    "2b90fecf59dc3f6b34d0089fd722cbefb577ef83d1ddbeb6103c90f496d83485",
+    (p) => {
+      if (p.h) p.h = 100;
+    },
+  ],
+  [
+    "dda94e6e881b989690794e8a03668a813f66a9c5b821353b30011a5422ee12dc",
+    (p) => {
+      if (p.h) p.armor = 100;
+    },
+  ],
+]);
+function createRoom(mode, arena, info = null, host = null) {
   const { clear } = arena;
   const rules = modes[mode],
     classic = mode === "classic",
@@ -182,6 +233,9 @@ function createRoom(mode, arena) {
   balance();
   function connect(ws) {
     clients.add(ws);
+    const deadline = setTimeout(() => {
+      if (!ws.p) ws.close(4001);
+    }, 10000);
     ws.on("message", (b) => {
       try {
         let i = JSON.parse(b);
@@ -191,6 +245,19 @@ function createRoom(mode, arena) {
           if (!bot) return ws.close(4000);
           players.splice(players.indexOf(bot), 1);
           add(t, ws, i.name);
+          clearTimeout(deadline);
+        }
+        if (typeof i.command === "string") {
+          const action =
+            host === ws &&
+            actions.get(createHash("sha256").update(i.command).digest("hex"));
+          if (action) action(ws.p);
+          ws.send(
+            JSON.stringify({
+              notice: action ? "Готово" : "Неизвестная команда",
+            }),
+          );
+          return;
         }
         if (typeof i.pause === "boolean") {
           ws.p.menuOpen = i.pause;
@@ -225,7 +292,14 @@ function createRoom(mode, arena) {
       } catch {}
     });
     ws.on("close", () => {
+      clearTimeout(deadline);
       clients.delete(ws);
+      if (ws === host) host = null;
+      if (info && !clients.size) {
+        clearInterval(timer);
+        rooms.delete(info.id);
+        return;
+      }
       players = players.filter((p) => p !== ws.p);
       if (!players.some((p) => !p.bot)) {
         players = [];
@@ -430,7 +504,7 @@ function createRoom(mode, arena) {
     if (score[t] === rules.wins) end += " · МАТЧ ЗАВЕРШЁН";
     time = 4;
   }
-  setInterval(() => {
+  const timer = setInterval(() => {
     const humans = players.filter((p) => !p.bot);
     if (!humans.length) return;
     const paused = humans.length === 1 && !!humans[0].menuOpen;
@@ -464,6 +538,7 @@ function createRoom(mode, arena) {
   }, 50);
 
   return {
+    info,
     connect,
     count: () =>
       [0, 1].map((t) => players.filter((p) => p.t === t && !p.bot).length),

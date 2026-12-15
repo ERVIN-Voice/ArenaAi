@@ -207,7 +207,25 @@ function box(parent, x, y, z, w, h, d, color, geo) {
   mesh.receiveShadow = true;
   return mesh;
 }
+const radarBase = document.createElement("canvas");
+function paintRadar() {
+  radarBase.width = radarBase.height = 160;
+  const g = radarBase.getContext("2d");
+  g.fillStyle = "#101920de";
+  g.fillRect(0, 0, 160, 160);
+  g.fillStyle = "#847d71";
+  for (let [x, z, w, d] of arena.walls)
+    g.fillRect(80 + (x - w / 2) * 3, 80 + (z - d / 2) * 3, w * 3, d * 3);
+  if (mode === "classic") {
+    g.fillStyle = "orange";
+    g.font = "bold 15px Arial";
+    g.fillText("A", 75 + arena.sites[0].x * 3, 85 + arena.sites[0].z * 3);
+    g.fillStyle = "#60dce3";
+    g.fillText("B", 75 + arena.sites[1].x * 3, 85 + arena.sites[1].z * 3);
+  }
+}
 function init() {
+  paintRadar();
   scene = new T.Scene();
   scene.background = new T.Color(0x92c8ed);
   scene.fog = new T.FogExp2(0xffe8cc, 0.017);
@@ -221,7 +239,10 @@ function init() {
   document.body.append(renderer.domElement);
   onresize = () => {
     renderer.setPixelRatio(
-      Math.min(low ? 0.7 : 1, Math.sqrt(2100000 / (innerWidth * innerHeight))),
+      Math.min(
+        ((low ? 0.7 : 1) * resolution.valueAsNumber) / 100,
+        Math.sqrt(2100000 / (innerWidth * innerHeight)),
+      ),
     );
     renderer.setSize(innerWidth, innerHeight);
     cam.aspect = innerWidth / innerHeight;
@@ -276,15 +297,53 @@ function init() {
   display.material = display.material.clone();
   display.material.map = null;
   models.b.castShadow = false;
+  prepareFX();
   requestAnimationFrame(draw);
 }
+// Bounded pool: no GPU geometry allocation/disposal during a burst.
 const effects = [];
+let nextRay = 0,
+  nextParticle = 0,
+  noise;
+function prepareFX() {
+  const trail = new T.LineBasicMaterial({
+    color: 0xffdd77,
+    transparent: true,
+    opacity: 0.6,
+  });
+  const cube = new T.BoxGeometry(1, 1, 1),
+    glow = new T.MeshBasicMaterial({ color: 0xffba43 });
+  for (let i = 0; i < 64; i++) {
+    const mesh =
+      i < 12
+        ? new T.Line(
+            new T.BufferGeometry().setFromPoints([
+              new T.Vector3(),
+              new T.Vector3(),
+            ]),
+            trail,
+          )
+        : new T.Mesh(cube, glow);
+    mesh.visible = false;
+    mesh.frustumCulled = false;
+    scene.add(mesh);
+    effects.push({ mesh, v: new T.Vector3(), start: new T.Vector3() });
+  }
+  noise = audio.createBuffer(1, 8000, 44100);
+  const samples = noise.getChannelData(0);
+  for (let j = 0; j < samples.length; j++)
+    samples[j] = (Math.random() - 0.5) * Math.exp(-j / 1200);
+}
+const origin = new T.Vector3(),
+  direction = new T.Vector3();
 function burst(p) {
   if (low || !shop[p.weapon].size || p.weapon === 8) return;
-  const eye = new T.Vector3(p.x, p.y + (p.duck ? 1.08 : 1.55), p.z),
-    dir = new T.Vector3(-Math.sin(p.a), 0, -Math.cos(p.a));
+  const eye = origin.set(p.x, p.y + (p.duck ? 1.08 : 1.55), p.z),
+    dir = direction.set(-Math.sin(p.a), 0, -Math.cos(p.a));
   if (p.id === id) cam.getWorldDirection(dir);
-  const start = eye.clone().addScaledVector(dir, 0.6);
+  const now = performance.now(),
+    ray = effects[nextRay++ % 12],
+    start = ray.start.copy(eye).addScaledVector(dir, 0.6);
   start.y -= 0.2;
   let range = 1;
   while (
@@ -293,66 +352,53 @@ function burst(p) {
   )
     range += 0.2;
   const end = eye.addScaledVector(dir, range);
-  const ray = new T.Line(
-    new T.BufferGeometry().setFromPoints([start, end]),
-    new T.LineBasicMaterial({
-      color: 0xffdd77,
-      transparent: true,
-      opacity: 0.6,
-    }),
-  );
-  scene.add(ray);
-  effects.push({ mesh: ray, born: performance.now(), life: 75 });
-  for (let j = 0; j < 5; j++) {
-    let shell = j === 0;
-    if (shell && p.id !== id) continue;
-    const mesh = new T.Mesh(
-      new T.BoxGeometry(0.022, 0.022, shell ? 0.062 : 0.025),
-      new T.MeshBasicMaterial({ color: shell ? 0xb38238 : 0xffba43 }),
+  ray.mesh.geometry.setFromPoints([start, end]);
+  ray.mesh.visible = true;
+  ray.born = now;
+  ray.life = 75;
+  for (let j = p.id === id ? 0 : 1; j < 5; j++) {
+    const fx = effects[12 + (nextParticle++ % 52)],
+      shell = j === 0;
+    fx.mesh.visible = true;
+    fx.born = now;
+    fx.life = shell ? 440 : 200;
+    fx.start.copy(shell ? start : end);
+    fx.mesh.scale.set(0.022, 0.022, shell ? 0.062 : 0.025);
+    fx.v.set(
+      shell ? -dir.z : Math.random() * 2 - 1,
+      1 + Math.random(),
+      shell ? dir.x : Math.random() * 2 - 1,
     );
-    mesh.position.copy(shell ? start : end);
-    scene.add(mesh);
-    effects.push({
-      mesh,
-      born: performance.now(),
-      life: shell ? 440 : 200,
-      v: new T.Vector3(
-        shell ? -dir.z : Math.random() * 2 - 1,
-        1 + Math.random(),
-        shell ? dir.x : Math.random() * 2 - 1,
-      ),
-    });
   }
 }
 function updateEffects(t) {
-  for (let i = effects.length - 1; i >= 0; i--) {
-    const { mesh, born, life, v } = effects[i],
-      age = t - born;
-    if (age > life) {
-      scene.remove(mesh);
-      mesh.geometry.dispose();
-      mesh.material.dispose();
-      effects.splice(i, 1);
-    } else if (v) {
-      mesh.position.addScaledVector(v, 0.016);
-      v.y -= 0.18;
-      mesh.rotation.x += 0.3;
+  for (const fx of effects) {
+    const m = fx.mesh;
+    if (!m.visible) continue;
+    const age = Math.max(0, t - fx.born);
+    if (age > fx.life) {
+      m.visible = false;
+      continue;
     }
+    if (m.isLine) continue;
+    const s = age * 0.001;
+    m.position.copy(fx.start).addScaledVector(fx.v, s);
+    m.position.y -= 5.6 * s * s;
+    m.rotation.x = s * 18;
   }
 }
 function shot() {
-  let b = audio.createBuffer(1, 8000, 44100),
-    d = b.getChannelData(0);
-  for (let j = 0; j < d.length; j++)
-    d[j] = (Math.random() - 0.5) * Math.exp(-j / 1200);
-  let src = audio.createBufferSource();
-  src.buffer = b;
+  const src = audio.createBufferSource();
+  src.buffer = noise;
   src.connect(master);
   src.start();
 }
 let master;
 const pauseBox = document.querySelector("#pauseBox");
 function syncOptions() {
+  text(resLabel, resolution.value + "%");
+  text(fieldLabel, field.value + "°");
+  fpsView.hidden = !fpsOn.checked;
   text(soundValue, soundLevel.value + "%");
   text(mouseValue, mouseRate.value + "%");
   if (master) master.gain.value = soundLevel.valueAsNumber / 100;
@@ -360,8 +406,16 @@ function syncOptions() {
   if (renderer && renderer.shadowMap.enabled === low) {
     renderer.shadowMap.enabled = !low;
     renderer.shadowMap.needsUpdate = true;
-    onresize();
   }
+  if (
+    renderer &&
+    renderer.getPixelRatio() !==
+      Math.min(
+        ((low ? 0.7 : 1) * resolution.valueAsNumber) / 100,
+        Math.sqrt(2100000 / (innerWidth * innerHeight)),
+      )
+  )
+    onresize();
   try {
     localStorage.setItem(
       "rift.options",
@@ -369,6 +423,9 @@ function syncOptions() {
         sound: soundLevel.value,
         mouse: mouseRate.value,
         eco: low,
+        fps: fpsOn.checked,
+        scale: resolution.value,
+        fov: field.value,
       }),
     );
   } catch {}
@@ -379,9 +436,18 @@ try {
     soundLevel.value = saved.sound;
     mouseRate.value = saved.mouse;
     ecoSetting.checked = !!saved.eco;
+    resolution.value = saved.scale ?? 100;
+    field.value = saved.fov ?? 76;
+    fpsOn.checked = !!saved.fps;
   }
 } catch {}
-soundLevel.oninput = mouseRate.oninput = ecoSetting.onchange = syncOptions;
+resolution.onchange =
+  field.oninput =
+  fpsOn.onchange =
+  soundLevel.oninput =
+  mouseRate.oninput =
+  ecoSetting.onchange =
+    syncOptions;
 syncOptions();
 function pauseInfo(data) {
   text(
@@ -415,10 +481,79 @@ function setPaused(open) {
     if (!shopping) capture();
   }
 }
-resumeGame.onclick = () => setPaused(false);
+openOptions.onclick = () => {
+  text(pauseTitle, "НАСТРОЙКИ");
+  text(pauseRound, "RIFT / LAN");
+  text(resumeGame, "ГОТОВО");
+  leaveMatch.hidden = pauseNote.hidden = true;
+  pauseBox.showModal();
+};
+function writeLine(value) {
+  lines.textContent = (lines.textContent + "\n" + value)
+    .split("\n")
+    .slice(-14)
+    .join("\n");
+  lines.scrollTop = lines.scrollHeight;
+}
+function toggleTerminal() {
+  if (terminal.open) {
+    terminal.close();
+    cmd.value = "";
+    if (!shopping && !pauseBox.open) capture();
+    return;
+  }
+  keys.clear();
+  fire = false;
+  board = false;
+  scoped = false;
+  terminal.showModal();
+  cmd.focus();
+  if (document.pointerLockElement) document.exitPointerLock();
+}
+terminal.oncancel = (e) => {
+  e.preventDefault();
+  toggleTerminal();
+};
+commandForm.onsubmit = (e) => {
+  e.preventDefault();
+  const raw = cmd.value.trim().toLowerCase();
+  cmd.value = "";
+  if (!raw) return;
+  const [key, arg] = raw.split(/\s+/);
+  const options = {
+    volume: soundLevel,
+    sensitivity: mouseRate,
+    fov: field,
+    scale: resolution,
+    fps: fpsOn,
+    eco: ecoSetting,
+  };
+  if (key === "help")
+    writeLine(
+      "status · clear · fps 0/1 · eco 0/1\nvolume 0–100 · sensitivity 25–250\nfov 60–105 · scale 50–100",
+    );
+  else if (key === "clear") lines.textContent = "";
+  else if (key === "status")
+    writeLine(
+      `${serverLabel || "Быстрая игра"} · ${arena.title} · ${modes[mode].title} · ${state.players.filter((p) => !p.bot).length}/6`,
+    );
+  else if (Object.hasOwn(options, key)) {
+    const el = options[key],
+      flag = el.type === "checkbox";
+    if (arg !== undefined) {
+      if (!Number.isFinite(+arg) || (flag && !["0", "1"].includes(arg)))
+        return writeLine("Проверьте значение");
+      if (flag) el.checked = arg === "1";
+      else el.value = arg;
+      syncOptions();
+    }
+    writeLine(`${key}: ${flag ? Number(el.checked) : el.value}`);
+  } else if (ws?.readyState === 1) ws.send(JSON.stringify({ command: raw }));
+};
+resumeGame.onclick = () => (me ? setPaused(false) : pauseBox.close());
 pauseBox.oncancel = (e) => {
   e.preventDefault();
-  setPaused(false);
+  resumeGame.click();
 };
 pauseHelp.onclick = () => helpBox.showModal();
 leaveMatch.onclick = () => location.reload();
@@ -435,7 +570,8 @@ function toggleStore(open) {
 let ignoreWarp = false;
 document.addEventListener("pointerlockchange", () => {
   ignoreWarp = !!document.pointerLockElement;
-  if (!ignoreWarp && !shopping && !pauseBox.open) setPaused(true);
+  if (!ignoreWarp && !terminal.open && !shopping && !pauseBox.open)
+    setPaused(true);
   fire = false;
 });
 function capture() {
@@ -494,7 +630,8 @@ function renderStore(p) {
           ? "Занято"
           : "";
     text(button.lastElementChild, blocked || `$${price}`);
-    button.disabled = !!blocked || price > p.cash;
+    const disabled = !!blocked || price > p.cash;
+    if (button.disabled !== disabled) button.disabled = disabled;
   });
 }
 let displayed = -1,
@@ -502,9 +639,24 @@ let displayed = -1,
   inspection = 0,
   prevFrame = 0,
   bank = 0;
+let sampleStart = 0,
+  frameCount = 0,
+  previous,
+  received = 0;
 function draw(t) {
   requestAnimationFrame(draw);
-  if (!me) return;
+  if (!me || (state.paused && pauseBox.open)) return;
+  frameCount++;
+  if (t - sampleStart >= 700) {
+    if (fpsOn.checked)
+      text(
+        fpsView,
+        Math.round((1000 * frameCount) / (t - sampleStart)) + " FPS",
+      );
+    frameCount = 0;
+    sampleStart = t;
+  }
+  const fraction = Math.min(1, Math.max(0, (t - received) / 50));
   const eye = viewpoint(state.players, me, following);
   following = eye.id;
   const yaw = eye === me ? a : eye.a;
@@ -521,18 +673,8 @@ function draw(t) {
   radar.classList.toggle("expanded", expanded);
   let g = radar.getContext("2d");
   g.clearRect(0, 0, 160, 160);
-  g.fillStyle = "#101920de";
-  g.fillRect(0, 0, 160, 160);
-  g.fillStyle = "#847d71";
-  for (let [x, z, w, d] of arena.walls)
-    g.fillRect(80 + (x - w / 2) * 3, 80 + (z - d / 2) * 3, w * 3, d * 3);
-  if (mode === "classic") {
-    g.fillStyle = "orange";
-    g.font = "bold 15px Arial";
-    g.fillText("A", 75 + arena.sites[0].x * 3, 85 + arena.sites[0].z * 3);
-    g.fillStyle = "#60dce3";
-    g.fillText("B", 75 + arena.sites[1].x * 3, 85 + arena.sites[1].z * 3);
-  } else if (ring) {
+  g.drawImage(radarBase, 0, 0);
+  if (ring) {
     const color = ["#ffa834", "#39cdfa"][state.owner] || "#ffffff";
     ring.material.color.set(color);
     g.strokeStyle = color;
@@ -593,14 +735,23 @@ function draw(t) {
     m.visible = true;
     const x = m.position.x,
       z = m.position.z;
-    m.position.lerp(temp.set(p.x, p.y, p.z), 1 - Math.exp(-32 * dt));
+    const from = previous?.players.find((old) => old.id === p.id);
+    if (from?.h && previous.round === state.round)
+      m.position
+        .set(from.x, from.y, from.z)
+        .lerp(temp.set(p.x, p.y, p.z), fraction);
+    else m.position.set(p.x, p.y, p.z);
     pose(m, t, p, Math.hypot(m.position.x - x, m.position.z - z));
     m.rotation.y = p.a;
   }
-  cam.position.lerp(
-    temp.set(eye.x, (eye.duck ? 1.08 : 1.55) + eye.y, eye.z),
-    cameraId === eye.id ? 1 - Math.exp(-38 * dt) : 1,
-  );
+  const prior = previous?.players.find((old) => old.id === eye.id);
+  temp.set(eye.x, (eye.duck ? 1.08 : 1.55) + eye.y, eye.z);
+  if (prior?.h && previous.round === state.round) {
+    temp.x += (prior.x - eye.x) * (1 - fraction);
+    temp.z += (prior.z - eye.z) * (1 - fraction);
+    temp.y += (prior.y - eye.y) * (1 - fraction);
+  }
+  cam.position.lerp(temp, cameraId === eye.id ? 1 - Math.exp(-38 * dt) : 1);
   cameraId = eye.id;
   cam.rotation.set(eye === me ? pitch : eye.look, yaw, 0, "YXZ");
   const longView = [1, 2, 5, 6, 11, 12].includes(eye.weapon);
@@ -657,8 +808,8 @@ function draw(t) {
     gun.position.z -= 0.04;
   }
   views.forEach((m, i) => (m.visible = i === eye.weapon));
-  if (cam.fov !== (zoom ? 27 : 76)) {
-    cam.fov = zoom ? 27 : 76;
+  if (cam.fov !== (zoom ? 27 : field.valueAsNumber)) {
+    cam.fov = zoom ? 27 : field.valueAsNumber;
     cam.updateProjectionMatrix();
   }
   cross.classList.toggle("scope", !!zoom);
@@ -677,7 +828,72 @@ function draw(t) {
   weather?.(t, low);
   renderer.render(scene, cam);
 }
-go.onclick = () => {
+let roomQuery = "",
+  serverLabel = "";
+startServer.onclick = () => {
+  text(finderTitle, "Создать сервер");
+  text(matchInfo, `${arena.title} · ${modes[mode].title} · 3 × 3`);
+  newMatch.hidden = false;
+  matchList.hidden = true;
+  finder.showModal();
+  roomName.focus();
+};
+newMatch.onsubmit = (e) => {
+  e.preventDefault();
+  const name = roomName.value.trim();
+  if (!name) return;
+  roomQuery = "&create=" + encodeURIComponent(name);
+  serverLabel = name;
+  finder.close();
+  startGame();
+};
+closeFinder.onclick = () => finder.close();
+async function listServers() {
+  if (!finder.open || matchList.hidden) return;
+  try {
+    const response = await fetch("./servers");
+    if (!response.ok) throw Error();
+    const rooms = await response.json();
+    matchList.replaceChildren();
+    if (!rooms.length)
+      text(matchList, "Пока нет открытых серверов. Создайте свой.");
+    for (const row of rooms) {
+      const b = document.createElement("button"),
+        [a, d] = row.teams;
+      text(
+        b,
+        `${row.name}　·　${arenas[row.map].title} / ${modes[row.mode].title}　·　${a + d}/6`,
+      );
+      b.disabled = a + d >= 6;
+      b.onclick = () => {
+        roomQuery = "&join=" + encodeURIComponent(row.id);
+        serverLabel = row.name;
+        mode = row.mode;
+        arena = arenas[row.map];
+        if (row.teams[team] >= 3) team = 1 - team;
+        finder.close();
+        startGame();
+      };
+      matchList.append(b);
+    }
+  } catch {
+    text(matchList, "Список недоступен. Повторяем подключение…");
+  }
+}
+findServer.onclick = () => {
+  text(finderTitle, "Серверы LAN");
+  newMatch.hidden = true;
+  matchList.hidden = false;
+  text(matchList, "Поиск…");
+  finder.showModal();
+  listServers();
+};
+setInterval(listServers, 3000);
+go.onclick = startGame;
+function startGame() {
+  text(pauseTitle, "ПАУЗА");
+  text(resumeGame, "▶　 ПРОДОЛЖИТЬ");
+  leaveMatch.hidden = pauseNote.hidden = false;
   if (ws) return;
   try {
     localStorage.setItem("rift.map", arena.id);
@@ -700,11 +916,13 @@ go.onclick = () => {
       "/?map=" +
       arena.id +
       "&mode=" +
-      mode,
+      mode +
+      roomQuery,
   );
   a = team ? Math.PI : 0;
   ws.onopen = () => ws.send(JSON.stringify({ team, name: nick.value }));
   ws.onclose = (e) => {
+    terminal.close();
     helpBox.close();
     pauseBox.close();
     store.hidden = true;
@@ -713,11 +931,17 @@ go.onclick = () => {
     statusText.textContent =
       e.code === 4000
         ? "КОМАНДА ЗАПОЛНЕНА · ОБНОВИТЕ СТРАНИЦУ"
-        : "СВЯЗЬ ПОТЕРЯНА · ОБНОВИТЕ СТРАНИЦУ";
+        : e.code === 4004
+          ? "СЕРВЕР ЗАКРЫТ · ОБНОВИТЕ СТРАНИЦУ"
+          : "СВЯЗЬ ПОТЕРЯНА · ОБНОВИТЕ СТРАНИЦУ";
     go.onclick = () => location.reload();
   };
   ws.onmessage = (e) => {
     let data = JSON.parse(e.data);
+    if (data.notice) {
+      writeLine(data.notice);
+      return;
+    }
     if (data.id) {
       id = data.id;
       return;
@@ -782,6 +1006,8 @@ go.onclick = () => {
           fall(scene, old, performance.now(), arena.walls);
         if (old && old.shot !== q.shot) burst(q);
       }
+    previous = state;
+    received = performance.now();
     state = data;
     if (pauseBox.open) pauseInfo(data);
     let p = data.players.find((p) => p.id === id);
@@ -824,7 +1050,7 @@ go.onclick = () => {
         : "",
     );
   };
-};
+}
 const binding = {
   KeyQ: "map",
   KeyI: "i",
@@ -841,6 +1067,15 @@ const binding = {
 };
 onkeydown = (e) => {
   if (!me || helpBox.open) return;
+  if (
+    ["Backquote", "F1"].includes(e.code) ||
+    (terminal.open && e.code === "Escape")
+  ) {
+    e.preventDefault();
+    if (!e.repeat) toggleTerminal();
+    return;
+  }
+  if (terminal.open) return;
   if (e.code === "Escape" || e.code === "KeyP") {
     e.preventDefault();
     if (!e.repeat) setPaused(!pauseBox.open);
@@ -889,7 +1124,7 @@ onblur = () => {
   fire = false;
 };
 onmousedown = (e) => {
-  if (pauseBox.open || shopping || !me?.h) return;
+  if (terminal.open || pauseBox.open || shopping || !me?.h) return;
   if (e.button === 2) {
     scoped = me?.weapon === 5 && !scoped;
     return;
@@ -903,6 +1138,7 @@ onmouseup = (e) => {
 };
 onmousemove = (e) => {
   if (
+    !terminal.open &&
     !pauseBox.open &&
     !shopping &&
     me?.h &&
@@ -921,7 +1157,7 @@ onmousemove = (e) => {
   }
 };
 setInterval(() => {
-  if (pauseBox.open || ws?.readyState !== 1) return;
+  if (pauseBox.open || ws?.readyState !== 1 || ws.bufferedAmount > 2048) return;
   let input = JSON.stringify({
     a,
     pitch,

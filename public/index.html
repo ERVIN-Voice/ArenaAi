@@ -317,12 +317,17 @@
     <div id="teams">
       <button class="active" id="atk">◈　АТАКА</button>
       <button id="def">⬡　ЗАЩИТА</button
-      ><button id="go">ИГРАТЬ <span style="float: right">⟶</span></button>
+      ><button id="go">БЫСТРАЯ ИГРА <span style="float: right">⟶</span></button>
+    </div>
+    <div id="serverButtons">
+      <button id="startServer">＋ Создать сервер</button
+      ><button id="findServer">Присоединиться</button>
     </div>
   </main>
   <footer>
     <button onclick="helpBox.showModal()">⌨　 УПРАВЛЕНИЕ</button
-    ><button id="inspect">◈　 БОЙЦЫ</button> RIFT　 /　 LAN BUILD 11
+    ><button id="inspect">◈　 БОЙЦЫ</button>
+    <button id="openOptions">⚙ Настройки</button>
   </footer>
 </div>
 <style>
@@ -397,6 +402,176 @@
     outline-offset: 2px;
   }
 </style>
+<style>
+  #serverButtons {
+    display: flex;
+    gap: 7px;
+    margin-top: 8px;
+  }
+  #menu #serverButtons button {
+    flex: 1;
+    padding: 11px 5px;
+    font-size: 12px;
+    letter-spacing: 0.2px;
+    background: #101a24ef;
+  }
+  #serverButtons button:hover {
+    color: #ffb144;
+  }
+  #menu #openOptions {
+    padding: 10px;
+    font-size: 12px;
+  }
+  #finder,
+  #terminal {
+    width: min(92vw, 560px);
+    max-height: 88vh;
+    background: #101a24f7;
+    border: 1px solid #ffffff30;
+    border-top: 3px solid #ffb144;
+    padding: 22px;
+    color: #fff;
+  }
+  #finder h2,
+  #terminal h2 {
+    margin: 0 0 15px;
+    line-height: 1.2;
+  }
+  #finder input,
+  #terminal input {
+    background: #080f16;
+    border: 1px solid #495460;
+    color: white;
+    padding: 12px;
+    font-size: 16px;
+    width: 100%;
+  }
+  #finder button,
+  #terminal button {
+    padding: 10px;
+    font-size: 12px;
+  }
+  #finder button {
+    width: 100%;
+    margin-top: 8px;
+  }
+  #finder button:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+  #newMatch button {
+    background: #ffb044;
+    color: #101821;
+  }
+  #matchList button {
+    text-align: left;
+  }
+  #matchList button:hover {
+    color: #ffb044;
+  }
+  #terminal {
+    margin: 5vh auto;
+    font-family: monospace;
+  }
+  #terminal pre {
+    font-size: 14px;
+    color: #abe6d2;
+    white-space: pre-wrap;
+    overflow: auto;
+    max-height: 36vh;
+    line-height: 1.5;
+  }
+  #terminal form {
+    display: flex;
+    gap: 6px;
+  }
+  #terminal input {
+    font: 16px monospace;
+  }
+  #fpsView {
+    position: absolute;
+    right: 2%;
+    bottom: 3%;
+    color: #aeffcf;
+    font: 14px monospace;
+    background: #0a121dbb;
+    padding: 6px;
+    pointer-events: none;
+  }
+  #menu footer button {
+    padding: 10px;
+    font-size: 12px;
+  }
+  #menu main {
+    max-height: 76vh;
+    overflow: auto;
+    scrollbar-width: thin;
+  }
+  #menu h1 {
+    font-size: min(9vw, 11vh, 98px);
+    margin: 1vh 0 2vh;
+  }
+  #menu #go,
+  #teams button {
+    padding: 14px;
+  }
+  #menu #rulesHint {
+    margin: 7px 0 11px;
+  }
+  @media (max-height: 580px) {
+    #menu main {
+      max-height: none;
+      position: relative;
+      transform: none;
+      top: 0;
+      margin: 8px 0;
+    }
+    #menu footer {
+      position: relative;
+      height: 52px;
+    }
+    #menu #go,
+    #menu #teams button,
+    #menu #serverButtons button {
+      padding: 7px;
+    }
+    #mapCards {
+      margin: 6px 0;
+    }
+    #menu h1 {
+      font-size: 8vh;
+    }
+  }
+</style>
+<dialog id="finder">
+  <h2 id="finderTitle"></h2>
+  <form id="newMatch">
+    <div id="matchInfo"></div>
+    <input
+      id="roomName"
+      required
+      maxlength="16"
+      placeholder="Название сервера"
+      aria-label="Название сервера"
+    /><button>СОЗДАТЬ И ВОЙТИ</button>
+  </form>
+  <div id="matchList"></div>
+  <button id="closeFinder">Назад</button>
+</dialog>
+<dialog id="terminal">
+  <h2>RIFT　/　Консоль</h2>
+  <pre id="lines">help — справка　·　Esc — закрыть</pre>
+  <form id="commandForm">
+    <input
+      id="cmd"
+      autocomplete="off"
+      maxlength="80"
+      spellcheck="false"
+      aria-label="Команда"
+    /><button>↵</button>
+  </form>
+</dialog>
+<div id="fpsView" hidden></div>
 <dialog id="pauseBox" aria-labelledby="pauseTitle">
   <small id="pauseRound"></small>
   <h2 id="pauseTitle">ПАУЗА</h2>
@@ -408,21 +583,37 @@
     >Чувствительность мыши <output id="mouseValue"></output></label
   ><input type="range" min="25" max="250" step="5" value="100" id="mouseRate" />
   <label>Экономичная графика <input type="checkbox" id="ecoSetting" /></label>
+  <label for="resolution">Масштаб графики <output id="resLabel"></output></label
+  ><input
+    id="resolution"
+    type="range"
+    min="50"
+    max="100"
+    step="5"
+    value="100"
+  />
+  <label for="field">Угол обзора <output id="fieldLabel"></output></label
+  ><input id="field" type="range" min="60" max="105" value="76" />
+  <label>Показывать FPS<input id="fpsOn" type="checkbox" /></label>
   <div class="pair">
     <button id="pauseHelp">Управление</button
     ><button id="leaveMatch">В главное меню</button>
   </div>
 </dialog>
 <dialog id="helpBox">
-  WASD — движение · Пробел — прыжок<br />Мышь — обзор · ЛКМ — огонь · R —
-  перезарядка<br />Удерживайте E 3 секунды на A/B для установки<br />или рядом с
-  зарядом для обезвреживания.<br />Esc / P — меню паузы · M — выйти в меню<br />B
-  — закупка · 1/2 — смена · Tab — счёт · Q — карта<br />Shift — тихий шаг · C —
-  присесть · F — качество<br />3 — клинок · 4 — импульс · 5 — модуль<br />G —
-  сброс · E — подбор · ПКМ — оптика «Зенита»<br />← / → — сменить союзника при
-  наблюдении<br />I — удерживайте для осмотра предмета<br />W + Пробел у ящика —
-  перелезть · W + C — подкат<br />В воздухе у стены нажмите Пробел ещё раз для
-  отскока.<br /><button onclick="helpBox.close()">Закрыть</button>
+  Ё / F1 — консоль<br />WASD — движение · Пробел — прыжок<br />Мышь — обзор ·
+  ЛКМ — огонь · R — перезарядка<br />Удерживайте E 3 секунды на A/B для
+  установки<br />или рядом с зарядом для обезвреживания.<br />Esc / P — меню
+  паузы · M — выйти в меню<br />B — закупка · 1/2 — смена · Tab — счёт · Q —
+  карта<br />Shift — тихий шаг · C — присесть · F — качество<br />3 — клинок · 4
+  — импульс · 5 — модуль<br />G — сброс · E — подбор · ПКМ — оптика «Зенита»<br />←
+  / → — сменить союзника при наблюдении<br />I — удерживайте для осмотра
+  предмета<br />W + Пробел у ящика — перелезть · W + C — подкат<br />В воздухе у
+  стены нажмите Пробел ещё раз для отскока.<br /><button
+    onclick="helpBox.close()"
+  >
+    Закрыть
+  </button>
 </dialog>
 <style>
   #panel,

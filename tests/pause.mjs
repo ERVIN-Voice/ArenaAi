@@ -73,3 +73,54 @@ test(
     for (const teams of Object.values(counts)) assert.deepEqual(teams, [0, 1]);
   },
 );
+test(
+  "named LAN servers isolate matches and disappear after the last exit",
+  { timeout: 10000 },
+  async (t) => {
+    const server = spawn(process.execPath, ["game.mjs"], {
+      env: { ...process.env, PORT: "0" },
+    });
+    t.after(() => server.kill());
+    const [out] = await once(server.stdout, "data");
+    const host = `127.0.0.1:${Number(out.toString().trim())}`;
+    const list = async () =>
+      await (await fetch(`http://${host}/servers`)).json();
+    // The client close event may precede the server's socket cleanup.
+    async function waitForLobby(expected) {
+      for (let i = 0; i < 30; i++) {
+        const rows = await list();
+        if (expected(rows)) return rows;
+        await new Promise((resolve) => setTimeout(resolve, 15));
+      }
+      assert.fail("Lobby did not update after disconnect");
+    }
+    async function join(query, team) {
+      const socket = new WebSocket(`ws://${host}/?${query}`);
+      t.after(() => socket.terminate());
+      await once(socket, "open");
+      socket.send(JSON.stringify({ team }));
+      await once(socket, "message");
+      return socket;
+    }
+    const owner = await join("map=polar&mode=control&create=Snow", 0);
+    const [room] = await list();
+    assert.equal(room.name, "Snow");
+    assert.equal(room.map, "polar");
+    const guest = await join("join=" + room.id, 1);
+    assert.deepEqual((await list())[0].teams, [1, 1]);
+    const other = await join("map=polar&mode=control&create=Snow", 0);
+    assert.equal((await list()).length, 2);
+    owner.close();
+    await once(owner, "close");
+    assert.deepEqual(
+      (await waitForLobby((rows) => rows[0]?.teams[0] === 0))[0].teams,
+      [0, 1],
+    );
+    guest.close();
+    await once(guest, "close");
+    await waitForLobby((rows) => rows.length === 1 && rows[0].id !== room.id);
+    other.close();
+    await once(other, "close");
+    await waitForLobby((rows) => rows.length === 0);
+  },
+);

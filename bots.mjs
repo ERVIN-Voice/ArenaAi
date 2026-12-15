@@ -40,29 +40,33 @@ function nearest(p, cells) {
   }
   return best;
 }
+// Reverse BFS: bots heading toward the same cell reuse the next-hop tree.
+// Bound the cache so transient goal positions cannot grow it indefinitely.
+const paths = new WeakMap();
 export function route(start, goal, arena = arenas.medina) {
-  const cells = graph(arena);
-  const first = nearest(start, cells),
-    last = nearest(goal, cells),
-    queue = [first],
-    prev = new Map([[first, null]]);
-  for (let i = 0; i < queue.length; i++) {
-    let c = queue[i];
-    if (c === last) {
-      const path = [];
-      while (c !== first) {
-        path.push(c);
-        c = prev.get(c);
-      }
-      return path.reverse();
+  const cells = graph(arena),
+    first = nearest(start, cells),
+    last = nearest(goal, cells);
+  if (!paths.has(arena)) paths.set(arena, new Map());
+  const cache = paths.get(arena);
+  let next = cache.get(last);
+  if (!next) {
+    next = new Map([[last, null]]);
+    const queue = [last];
+    for (let i = 0; i < queue.length; i++) {
+      const current = queue[i];
+      for (const n of current.links)
+        if (!next.has(n)) {
+          next.set(n, current);
+          queue.push(n);
+        }
     }
-    for (const n of c.links)
-      if (!prev.has(n)) {
-        prev.set(n, c);
-        queue.push(n);
-      }
+    if (cache.size >= 24) cache.delete(cache.keys().next().value);
+    cache.set(last, next);
   }
-  return [];
+  const path = [];
+  for (let n = next.get(first); n; n = next.get(n)) path.push(n);
+  return path;
 }
 const minds = new WeakMap();
 export function resetBot(p) {
@@ -140,7 +144,7 @@ export function think(
     turn(p, (p.t ? Math.PI : 0) + Math.sin(m.tick * 0.035) * 1.35);
     return { keys: "e", fire: false, pitch: 0 };
   }
-  if (m.goal !== goal.x + ":" + goal.z || m.tick % 45 === 0) {
+  if (m.goal !== goal.x + ":" + goal.z || (m.tick + p.id * 7) % 45 === 0) {
     m.route = route(p, goal, arena);
     m.goal = goal.x + ":" + goal.z;
   }
