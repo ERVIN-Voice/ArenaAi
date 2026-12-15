@@ -65,7 +65,7 @@ const bearing = (a, b) => Math.atan2(a.x - b.x, a.z - b.z);
 function turn(p, a) {
   p.a += Math.max(-0.15, Math.min(0.15, delta(a - p.a)));
 }
-export function think(p, players, bomb, round) {
+export function think(p, players, bomb, round, mode = "classic") {
   if (!minds.has(p))
     minds.set(p, {
       tick: 0,
@@ -117,6 +117,8 @@ export function think(p, players, bomb, round) {
   let goal = bomb || { x: 20 * m.side, z: -10 };
   if (!bomb && p.t && p.slot === 1) goal = { x: 0, z: -4 };
   if (!bomb && !p.t && p.slot !== 1 && p.z > 4) goal = { x: 22 * m.side, z: 2 };
+  if (mode === "control") goal = { x: p.slot + 0.2, z: p.t ? -1 : 1 };
+  if (mode === "elimination") goal = { x: 1, z: p.t ? 2 : -2 };
   if (!bomb && m.memory-- > 0) goal = m.last;
   if (distance(p, goal) < (bomb ? 2 : 1.2)) {
     turn(p, (p.t ? Math.PI : 0) + Math.sin(m.tick * 0.035) * 1.35);

@@ -86,3 +86,17 @@ test("spectating cycles living allies and stops on respawn", () => {
   players[4].h = 90;
   assert.equal(viewpoint(players, self, 5), self);
 });
+import { nickname, controlOwner } from "../public/rules.js";
+test("names support Cyrillic, filter markup and avoid duplicates", () => {
+  assert.equal(nickname("  Лис! ", [{ name: "лис" }]), "Лис_2");
+  assert.equal(nickname("  <> ", []), "Игрок");
+  assert.equal(nickname("a".repeat(25), []).length, 16);
+});
+test("contested and empty zones do not score", () => {
+  const a = { x: 1, z: 0, t: 0, h: 100 },
+    b = { ...a, t: 1 };
+  assert.equal(controlOwner([]), -1);
+  assert.equal(controlOwner([a, b]), -1);
+  assert.equal(controlOwner([a, { ...b, h: 0 }]), 0);
+  assert.equal(controlOwner([b, { ...a, x: 15 }]), 1);
+});

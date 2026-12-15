@@ -1,7 +1,7 @@
 import * as T from "./three.module.js";
 import { walls, gates } from "./map.js";
 
-export function district(scene, box) {
+export function district(scene, box, classic = true) {
   const block = (...args) => box(scene, ...args);
   const loader = new T.TextureLoader();
   function image(file) {
@@ -301,35 +301,36 @@ export function district(scene, box) {
     );
   }
   for (const z of [-5, 6]) block(-19, 4, z, 9, 0.23, 0.18, wood);
-  for (const x of [-20, 20]) {
-    const label = x < 0 ? "A" : "B";
-    const color = x < 0 ? 0xcf5325 : blue;
-    block(
-      x,
-      0.025,
-      -10,
-      0,
-      0,
-      0,
-      color,
-      new T.RingGeometry(3.74, 3.96, 64),
-    ).rotation.x = -Math.PI / 2;
-    const c = document.createElement("canvas");
-    c.width = c.height = 256;
-    const ctx = c.getContext("2d");
-    ctx.fillStyle = x < 0 ? "#b64120" : "#125663";
-    ctx.fillRect(0, 0, 256, 256);
-    ctx.strokeStyle = ctx.fillStyle = "#fff1c8";
-    ctx.lineWidth = 6;
-    ctx.strokeRect(9, 9, 238, 238);
-    ctx.textAlign = "center";
-    ctx.font = "bold 176px Arial";
-    ctx.fillText(label, 128, 190);
-    const map = new T.CanvasTexture(c);
-    map.colorSpace = T.SRGBColorSpace;
-    block(Math.sign(x) * 15.11, 2.4, -10, 0.14, 2.7, 2.7, { map });
-    block(Math.sign(x) * 2.67, 5.38, 8, 0.82, 0.82, 1.52, { map });
-  }
+  if (classic)
+    for (const x of [-20, 20]) {
+      const label = x < 0 ? "A" : "B";
+      const color = x < 0 ? 0xcf5325 : blue;
+      block(
+        x,
+        0.025,
+        -10,
+        0,
+        0,
+        0,
+        color,
+        new T.RingGeometry(3.74, 3.96, 64),
+      ).rotation.x = -Math.PI / 2;
+      const c = document.createElement("canvas");
+      c.width = c.height = 256;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = x < 0 ? "#b64120" : "#125663";
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.strokeStyle = ctx.fillStyle = "#fff1c8";
+      ctx.lineWidth = 6;
+      ctx.strokeRect(9, 9, 238, 238);
+      ctx.textAlign = "center";
+      ctx.font = "bold 176px Arial";
+      ctx.fillText(label, 128, 190);
+      const map = new T.CanvasTexture(c);
+      map.colorSpace = T.SRGBColorSpace;
+      block(Math.sign(x) * 15.11, 2.4, -10, 0.14, 2.7, 2.7, { map });
+      block(Math.sign(x) * 2.67, 5.38, 8, 0.82, 0.82, 1.52, { map });
+    }
   for (const side of [-1, 1]) {
     for (let j = -3; j <= 3; j++) {
       const h = 7 + Math.sin(j * side * 11) * 2;

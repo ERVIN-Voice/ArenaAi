@@ -136,6 +136,48 @@
     background: #000a;
   }
 </style>
+<style>
+  #lobby {
+    display: flex;
+    gap: 8px;
+    width: min(405px, 88vw);
+  }
+  #lobby > * {
+    background: #0c141ee8;
+    color: white;
+    font: bold 14px Arial;
+    padding: 12px;
+    border: 1px solid #ffffff55;
+    min-width: 0;
+    flex: 1;
+  }
+  #lobby input {
+    width: 42%;
+  }
+  #lobby select {
+    flex: 1.4;
+    color: #ffbf61;
+  }
+  #rulesHint {
+    font: 13px Arial;
+    letter-spacing: 0;
+    margin: 10px 0 20px;
+    color: #ececec;
+  }
+  @media (max-height: 610px) {
+    main h1 {
+      font-size: 60px;
+      margin: 9px 0;
+    }
+    #menu button,
+    #menu #go {
+      padding: 11px 18px;
+    }
+    #rulesHint {
+      margin: 5px 0 9px;
+    }
+  }
+</style>
 <div id="menu">
   <header>
     <strong>RIFT</strong><span id="statusText">●　 ЛОКАЛЬНАЯ СЕТЬ</span>
@@ -143,7 +185,16 @@
   <main>
     <small>━━　 КАРТА 01　 /　 САХАРА</small>
     <h1>БАРХАН</h1>
-    <p>3 × 3　 /　 ЗАКЛАДКА ЗАРЯДА</p>
+    <div id="lobby">
+      <input
+        id="nick"
+        maxlength="16"
+        placeholder="Ваш ник"
+        aria-label="Ваш ник"
+        autocomplete="nickname"
+      /><select id="modePick" aria-label="Режим игры"></select>
+    </div>
+    <p id="rulesHint"></p>
     <div style="display: inline-block">
       <button class="active" id="atk">◈　АТАКА</button>
       <button id="def">⬡　ЗАЩИТА</button
@@ -152,7 +203,7 @@
   </main>
   <footer>
     <button onclick="helpBox.showModal()">⌨　 УПРАВЛЕНИЕ</button
-    ><button id="inspect">◈　 БОЙЦЫ</button> RIFT　 /　 LAN BUILD 07
+    ><button id="inspect">◈　 БОЙЦЫ</button> RIFT　 /　 LAN BUILD 08
   </footer>
 </div>
 <dialog id="helpBox">

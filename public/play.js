@@ -1,6 +1,12 @@
 import { district } from "./district.js";
 import { createOperatorMesh, pose, setupShowroom } from "./operators.js";
-import { addGloves, buildModel, previews, modelIds } from "./art.js";
+import {
+  addGloves,
+  buildModel,
+  previews,
+  modelIds,
+  moduleSkin,
+} from "./art.js";
 const views = [],
   loot = [],
   pulses = [];
@@ -36,7 +42,7 @@ function drawItems() {
     m.material.opacity = o.life > 0 ? 1 : 0.42 + o.life * 0.08;
   });
 }
-import { shop, viewpoint } from "./rules.js";
+import { shop, viewpoint, modes, zone } from "./rules.js";
 let shopping = false,
   board = false,
   low = false,
@@ -89,6 +95,39 @@ let team = 0,
   flash,
   models = {},
   last = 0;
+let mode = "classic",
+  ring,
+  display,
+  lastSecond;
+for (const [value, info] of Object.entries(modes))
+  modePick.add(new Option(info.title, value));
+try {
+  nick.value = localStorage.getItem("rift.name") || "";
+  const saved = localStorage.getItem("rift.mode");
+  if (Object.hasOwn(modes, saved)) modePick.value = saved;
+} catch {}
+modePick.onchange = () => {
+  mode = modePick.value;
+  text(rulesHint, "3 × 3　/　" + modes[mode].hint);
+};
+modePick.onchange();
+function label(name) {
+  const c = document.createElement("canvas");
+  c.width = 384;
+  c.height = 64;
+  const g = c.getContext("2d");
+  g.font = "bold 38px Arial";
+  g.textAlign = "center";
+  g.fillStyle = "#0b1728cc";
+  g.fillRect(0, 0, 384, 64);
+  g.fillStyle = "#b5f7ff";
+  g.fillText(name, 192, 46, 365);
+  const map = new T.CanvasTexture(c);
+  map.colorSpace = T.SRGBColorSpace;
+  const tag = new T.Sprite(new T.SpriteMaterial({ map, depthWrite: false }));
+  tag.scale.set(1.15, 0.19, 1);
+  return tag;
+}
 setupShowroom(() => team);
 atk.onclick = def.onclick = (e) => {
   team = +(e.currentTarget === def);
@@ -141,7 +180,16 @@ function init() {
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.normalBias = 0.025;
   scene.add(sun);
-  district(scene, box);
+  district(scene, box, mode === "classic");
+  if (mode === "control") {
+    ring = new T.Mesh(
+      new T.RingGeometry(zone.r - 0.18, zone.r, 64),
+      new T.MeshBasicMaterial({ color: 0xffffff }),
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(zone.x, 0.035, zone.z);
+    scene.add(ring);
+  }
   batchMap();
   gun = new T.Group();
   cam.add(gun);
@@ -155,7 +203,12 @@ function init() {
   gun.rotation.y = 0.19;
   flash = box(gun, 0, 0, -0.69, 0.08, 0.07, 0.16, 0xffac32);
   flash.material = new T.MeshBasicMaterial({ color: 0xffdd66 });
-  models.b = box(scene, 0, 0.17, 0, 0.53, 0.33, 0.42, 0xff4411);
+  models.b = buildModel(10);
+  models.b.scale.setScalar(3.8);
+  scene.add(models.b);
+  display = models.b.getObjectByName("display");
+  display.material = display.material.clone();
+  display.material.map = null;
   models.b.castShadow = false;
   requestAnimationFrame(draw);
 }
@@ -286,7 +339,7 @@ function renderStore(p) {
       (n === 8 && p.ammo[8]);
     const blocked = owned
       ? "Куплено"
-      : n === 4 && !team
+      : n === 4 && (!team || mode !== "classic")
         ? "—"
         : [1, 2, 5, 6].includes(n) && p.primary
           ? "Занято"
@@ -307,7 +360,7 @@ function draw(t) {
   const yaw = eye === me ? a : eye.a;
   text(
     watching,
-    eye === me ? "" : `←   НАБЛЮДЕНИЕ   #${eye.id}   ·   +${eye.h}   →`,
+    eye === me ? "" : `←   НАБЛЮДЕНИЕ   ${eye.name}   ·   +${eye.h}   →`,
   );
   drawItems();
   updateEffects(t);
@@ -318,11 +371,20 @@ function draw(t) {
   g.fillStyle = "#847d71";
   for (let [x, z, w, d] of walls)
     g.fillRect(80 + (x - w / 2) * 3, 80 + (z - d / 2) * 3, w * 3, d * 3);
-  g.fillStyle = "orange";
-  g.font = "bold 15px Arial";
-  g.fillText("A", 15, 55);
-  g.fillStyle = "#60dce3";
-  g.fillText("B", 135, 55);
+  if (mode === "classic") {
+    g.fillStyle = "orange";
+    g.font = "bold 15px Arial";
+    g.fillText("A", 15, 55);
+    g.fillStyle = "#60dce3";
+    g.fillText("B", 135, 55);
+  } else if (ring) {
+    const color = ["#ffa834", "#39cdfa"][state.owner] || "#ffffff";
+    ring.material.color.set(color);
+    g.strokeStyle = color;
+    g.beginPath();
+    g.arc(80 + zone.x * 3, 80, zone.r * 3, 0, Math.PI * 2);
+    g.stroke();
+  }
   g.save();
   g.translate(80 + 3 * eye.x, 80 + 3 * eye.z);
   g.rotate(-yaw);
@@ -335,7 +397,13 @@ function draw(t) {
   for (let m of Object.values(models)) m.visible = false;
   if (state.bomb) {
     models.b.visible = true;
-    models.b.position.set(state.bomb.x, 0.17, state.bomb.z);
+    models.b.position.set(state.bomb.x, 0.16, state.bomb.z + 0.247);
+    if (lastSecond !== state.time) {
+      lastSecond = state.time;
+      display.material.map?.dispose();
+      display.material.map = moduleSkin(lastSecond);
+      display.material.needsUpdate = true;
+    }
     g.fillStyle = "red";
     g.fillRect(77 + state.bomb.x * 3, 77 + state.bomb.z * 3, 6, 6);
   }
@@ -350,9 +418,14 @@ function draw(t) {
     if (!m) {
       m = models[p.id] = createOperatorMesh(p.t);
       scene.add(m);
+      if (p.t === team) {
+        m.userData.tag = label(p.name);
+        m.add(m.userData.tag);
+      }
       m.position.set(p.x, p.y, p.z);
       m.children.forEach((c) => (c.castShadow = false));
     }
+    if (m.userData.tag) m.userData.tag.position.y = p.duck ? 1.57 : 2.04;
     m.visible = true;
     const x = m.position.x,
       z = m.position.z;
@@ -400,6 +473,11 @@ function draw(t) {
     0.19 + inspection * 1.02,
     0.4 * dip + 0.33 * lift - 0.28 * inspection,
   );
+  if (eye.weapon === 10) {
+    gun.rotation.x += 0.64;
+    gun.position.y -= 0.055;
+    gun.position.z -= 0.04;
+  }
   views.forEach((m, i) => (m.visible = i === eye.weapon));
   if (cam.fov !== (zoom ? 27 : 76)) {
     cam.fov = zoom ? 27 : 76;
@@ -418,6 +496,10 @@ function draw(t) {
 }
 go.onclick = () => {
   if (ws) return;
+  try {
+    localStorage.setItem("rift.name", nick.value.trim());
+    localStorage.setItem("rift.mode", mode);
+  } catch {}
   audio = new AudioContext();
   init();
   menu.style.display = "none";
@@ -425,10 +507,14 @@ go.onclick = () => {
     if (!shopping) capture();
   };
   ws = new WebSocket(
-    (location.protocol === "https:" ? "wss" : "ws") + "://" + location.host,
+    (location.protocol === "https:" ? "wss" : "ws") +
+      "://" +
+      location.host +
+      "/?mode=" +
+      mode,
   );
   a = team ? Math.PI : 0;
-  ws.onopen = () => ws.send(JSON.stringify({ team }));
+  ws.onopen = () => ws.send(JSON.stringify({ team, name: nick.value }));
   ws.onclose = (e) => {
     document.exitPointerLock();
     menu.style.display = "";
@@ -455,6 +541,11 @@ go.onclick = () => {
       if (models[old.id] && !data.players.some((q) => q.id === old.id)) {
         let m = models[old.id];
         scene.remove(m);
+        const tag = m.userData.tag;
+        if (tag) {
+          tag.material.map.dispose();
+          tag.material.dispose();
+        }
         // Models borrow immutable geometries and materials from the team template.
         delete models[old.id];
       }
@@ -515,23 +606,23 @@ go.onclick = () => {
     renderStore(p);
     text(
       hud,
-      `${data.score[0]}   /   ${data.freeze ? "Закупка · B · " + data.freeze : (data.bomb ? "🔴 " : "") + data.time + " с"}   /   ${data.score[1]}\n${data.end || (!p.h ? "Вы выбыли до следующего раунда" : p.progress ? "E · " + Math.floor((p.progress / (p.kit ? 30 : 60)) * 100) + "%" : !shopping && !document.pointerLockElement ? "Нажмите на экран для захвата мыши" : "")}`,
+      `${modes[mode].title}  ·  ${data.score[0]}   /   ${data.freeze ? "Закупка · B · " + data.freeze : (data.bomb ? "🔴 " : "") + data.time + " с"}   /   ${data.score[1]}${ring ? `\n${data.held[0]} с   ◇   ${data.held[1]} с` : ""}\n${data.end || (!p.h ? (p.wait ? `Возрождение: ${Math.ceil(p.wait / 20)} с` : "Вы выбыли до следующего раунда") : p.progress ? "E · " + Math.floor((p.progress / (p.kit ? 30 : 60)) * 100) + "%" : !shopping && !document.pointerLockElement ? "Нажмите на экран для захвата мыши" : "")}`,
     );
     text(
       stats,
-      `#${id}  ${team ? "ЗАЩИТА" : "АТАКА"}   + ${p.h}   ◇ ${p.armor}   $${p.cash}   ${shop[p.weapon].name}  ${p.weapon >= 8 ? "" : p.reload ? "Перезарядка" : p.ammo[p.weapon] + " / " + p.reserve[p.weapon]}  ${low ? "ECO" : ""}`,
+      `${p.name}  ${team ? "ЗАЩИТА" : "АТАКА"}   + ${p.h}   ◇ ${p.armor}   $${p.cash}   ${shop[p.weapon].name}  ${p.weapon >= 8 ? "" : p.reload ? "Перезарядка" : p.ammo[p.weapon] + " / " + p.reserve[p.weapon]}  ${low ? "ECO" : ""}`,
     );
     text(log, data.feed.join("\n"));
     text(
       panel,
       board
-        ? `РАУНД ${data.round} · ДО 7 ПОБЕД      К / С\n` +
+        ? `РАУНД ${data.round} · ДО ${modes[mode].wins} ПОБЕД      К / С\n` +
             data.players
               .slice()
               .sort((a, b) => a.t - b.t || b.k - a.k)
               .map(
                 (q) =>
-                  `${q.t ? "Защита" : "Атака "}  #${q.id} ${q.bot ? "БОТ" : q === p ? " ВЫ" : "   "}  ${q.h ? "●" : "×"}    ${q.k} / ${q.deaths}`,
+                  `${q.t ? "Защита" : "Атака "}  ${q.name.padEnd(16)} ${q.bot ? "БОТ" : q === p ? " ВЫ" : "   "}  ${q.h ? "●" : "×"}    ${q.k} / ${q.deaths}`,
               )
               .join("\n")
         : "",

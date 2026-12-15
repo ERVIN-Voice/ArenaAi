@@ -97,3 +97,50 @@ export function viewpoint(players, self, previous, step = 0) {
     index < 0 ? 0 : (index + step + options.length) % options.length
   ];
 }
+export const modes = {
+  classic: {
+    title: "Закладка",
+    seconds: 120,
+    wins: 7,
+    hint: "Точки A и B · до 7 побед",
+  },
+  elimination: {
+    title: "Выбывание",
+    seconds: 75,
+    wins: 5,
+    hint: "Без возрождений · до 5 побед",
+  },
+  control: {
+    title: "Контроль площади",
+    seconds: 120,
+    wins: 3,
+    hint: "Удерживайте центр 20 с · возрождение через 4 с",
+  },
+};
+export function nickname(raw, players) {
+  const base =
+    (typeof raw === "string" ? raw : "")
+      .normalize("NFC")
+      .replace(/[^\p{L}\p{N}_ -]/gu, "")
+      .trim()
+      .replace(/ +/g, " ")
+      .slice(0, 16)
+      .trim() || "Игрок";
+  let name = base;
+  for (
+    let n = 2;
+    players.some((p) => p.name.toLowerCase() === name.toLowerCase());
+    n++
+  )
+    name = base.slice(0, 15 - String(n).length) + "_" + n;
+  return name;
+}
+export const zone = { x: 1, z: 0, r: 3.5 };
+export function controlOwner(players) {
+  const teams = new Set(
+    players
+      .filter((p) => p.h && Math.hypot(p.x - zone.x, p.z - zone.z) <= zone.r)
+      .map((p) => p.t),
+  );
+  return teams.size === 1 ? [...teams][0] : -1;
+}

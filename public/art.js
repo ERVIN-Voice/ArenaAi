@@ -154,10 +154,10 @@ function createProp(id) {
   } else if (id === 10) {
     tile(rubber, 0, 0, -0.065, 0.151, 0.079, 0.153, 0.018);
     tile(ceramic, 0, 0.037, -0.065, 0.136, 0.023, 0.145);
-    tile(dark, 0, 0.049, -0.09, 0.106, 0.006, 0.064);
-    for (let j = 0; j < 5; j++)
-      tile(neon, -0.036 + j * 0.018, 0.053, -0.09, 0.012, 0.004, 0.029);
-    bands(0.049, -0.016, 0.08, 0.01, 3, 0.012, paint);
+    tile(dark, 0, 0.049, -0.065, 0.142, 0.016, 0.139);
+    tile(paint, 0, 0.007, -0.065, 0.154, 0.011, 0.155);
+    for (let i = -1; i <= 1; i++)
+      tile(neon, 0.021 * i, -0.012, 0.013, 0.012, 0.006, 0.004);
   } else {
     const compact = id === 0 || id === 7;
     const w = compact ? (id === 7 ? 0.059 : 0.048) : 0.076;
@@ -261,6 +261,16 @@ function createProp(id) {
     [lights, luminous],
   ])
     if (geos.length) group.add(new THREE.Mesh(mergeGeometries(geos), mat));
+  if (id === 10) {
+    const face = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.133, 0.123),
+      new THREE.MeshBasicMaterial({ map: moduleSkin() }),
+    );
+    face.name = "display";
+    face.position.set(0, 0.058, -0.065);
+    face.rotation.x = -Math.PI / 2;
+    group.add(face);
+  }
   return group;
 }
 
@@ -311,4 +321,56 @@ export function previews(renderer, models, buttons) {
   }
   renderer.setViewport(old);
   renderer.shadowMap.needsUpdate = true;
+}
+// Fictional objective skin, shared by the inventory and the arena.
+export function moduleSkin(seconds = null) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 384;
+  const g = canvas.getContext("2d");
+  const base = g.createLinearGradient(0, 0, 512, 384);
+  base.addColorStop(0, "#777c84");
+  base.addColorStop(0.48, "#303844");
+  base.addColorStop(1, "#151922");
+  g.fillStyle = base;
+  g.fillRect(0, 0, 512, 384);
+  for (let i = 0; i < 5000; i++) {
+    g.fillStyle = i % 2 ? "#0002" : "#fff2";
+    g.fillRect(Math.random() * 512, Math.random() * 384, 4, 1);
+  }
+  for (let y of [0, 344]) {
+    g.fillStyle = "#10121c";
+    g.fillRect(0, y, 512, 40);
+    g.fillStyle = "#ffa02c";
+    for (let x = -50; x < 512; x += 64) {
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x + 32, y);
+      g.lineTo(x + 68, y + 40);
+      g.lineTo(x + 36, y + 40);
+      g.fill();
+    }
+  }
+  g.textAlign = "center";
+  g.fillStyle = "#f5e8d3";
+  g.font = "bold 34px monospace";
+  g.fillText("R I F T   /   0 8", 256, 93);
+  g.fillStyle = "#080f17";
+  g.fillRect(38, 118, 436, 145);
+  g.fillStyle = seconds === null ? "#6fffe6" : "#ff6543";
+  g.shadowColor = g.fillStyle;
+  g.shadowBlur = 15;
+  g.font = "bold 103px monospace";
+  g.fillText(
+    seconds === null ? "READY" : `00:${String(seconds).padStart(2, "0")}`,
+    256,
+    225,
+  );
+  g.shadowBlur = 0;
+  g.font = "bold 25px monospace";
+  g.fillText("◆   CORE   •   MEDINA   ◆", 256, 312);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  return map;
 }
