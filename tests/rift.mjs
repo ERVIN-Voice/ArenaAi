@@ -100,3 +100,41 @@ test("contested and empty zones do not score", () => {
   assert.equal(controlOwner([a, { ...b, h: 0 }]), 0);
   assert.equal(controlOwner([b, { ...a, x: 15 }]), 1);
 });
+import { advance, resetMotion } from "../movement.mjs";
+test("vault crosses only a crate and ends on clear ground", () => {
+  const p = { x: -8, z: 20.65, a: 0, y: 0 };
+  resetMotion(p);
+  advance(p, "w ");
+  assert.equal(p.move, "vault");
+  for (let i = 1; i < 18; i++) advance(p, "");
+  assert.equal(p.y, 0);
+  assert.ok(p.z < 18 && clear(p.x, p.z));
+  Object.assign(p, { x: -8, z: 16.5, y: 0 });
+  resetMotion(p);
+  advance(p, "w ");
+  assert.notEqual(p.move, "vault");
+  assert.ok(clear(p.x, p.z));
+});
+test("slide ends and a separate jump press rebounds off a wall", () => {
+  const p = { x: 0, z: 22, y: 0, a: 0 };
+  advance(p, "wc");
+  assert.equal(p.move, "slide");
+  for (let i = 0; i < 12; i++) advance(p, "wc");
+  assert.equal(p.move, "");
+  Object.assign(p, { x: -8, z: 16.5 });
+  resetMotion(p);
+  advance(p, " ");
+  advance(p, "");
+  advance(p, " ");
+  assert.equal(p.move, "wall");
+  assert.ok(p.z > 16.5);
+});
+test("new shop slots coexist and cannot buy reserved items", () => {
+  let p = { h: 100, cash: 5000, ammo: [], reserve: [] };
+  assert.ok(buy(p, 11));
+  assert.ok(!buy(p, 12));
+  assert.ok(buy(p, 13));
+  assert.equal(p.secondary, 13);
+  assert.ok(!buy(p, 9));
+  assert.ok(!buy(p, 10));
+});

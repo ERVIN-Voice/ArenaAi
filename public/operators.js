@@ -331,18 +331,26 @@ function build(blue) {
       pad(foot, steel, 0, 0.043, -0.081 - k * 0.024, 0.093, 0.01, 0.009);
     const elbow = [s * 0.337, 0.196, -0.144],
       hand = [s > 0 ? 0.094 : 0.036, 0.357, s > 0 ? -0.328 : -0.518];
-    seam(body, coat, [s * 0.235, 0.469, 0], elbow, 0.095);
-    oval(body, plates, s * 0.292, 0.431, -0.052, 0.099, 0.109, 0.116);
-    pad(body, flash, s * 0.385, 0.42, -0.064, 0.032, 0.043, 0.117, 0.008, [
+    const upper = joint(body, "upper" + s, s * 0.235, 0.469, 0),
+      lower = joint(
+        upper,
+        "lower" + s,
+        elbow[0] - s * 0.235,
+        elbow[1] - 0.469,
+        elbow[2],
+      );
+    seam(upper, coat, [s * 0.235, 0.469, 0], elbow, 0.095);
+    oval(upper, plates, s * 0.292, 0.431, -0.052, 0.099, 0.109, 0.116);
+    pad(upper, flash, s * 0.385, 0.42, -0.064, 0.032, 0.043, 0.117, 0.008, [
       0,
       0,
       s * 0.24,
     ]);
-    seam(body, plates, elbow, hand, 0.078);
-    oval(body, rubber, ...elbow, 0.086, 0.094, 0.091);
+    seam(lower, plates, elbow, hand, 0.078);
+    oval(lower, rubber, ...elbow, 0.086, 0.094, 0.091);
     for (let j = 0; j < 4; j++)
       oval(
-        body,
+        lower,
         rubber,
         hand[0],
         hand[1] + 0.033 - 0.021 * j,
@@ -351,7 +359,11 @@ function build(blue) {
         0.014,
         0.035,
       );
-    oval(body, black, ...hand, 0.069, 0.077, 0.083);
+    oval(lower, black, ...hand, 0.069, 0.077, 0.083);
+    // Apparel was drawn in torso space; centre the meshes on their pivots.
+    for (const geo of pieces.get(upper)) geo.translate(-s * 0.235, -0.469, 0);
+    for (const geo of pieces.get(lower))
+      geo.translate(-elbow[0], -elbow[1], -elbow[2]);
   }
   const fabric = new T.MeshStandardMaterial({
     vertexColors: true,
@@ -401,6 +413,10 @@ export function pose(model, t, player, travel = 0) {
     r.item = buildModel(player.weapon);
     r.item.scale.setScalar(1.22);
     r.item.position.set(0.092, 0.422, -0.335);
+    if (player.weapon === 9) {
+      r.item.position.set(0.095, 0.37, -0.293);
+      r.item.rotation.set(0.26, 0.79, -0.32);
+    }
     r.body.add(r.item);
   }
   r.time = t;
@@ -417,6 +433,11 @@ export function pose(model, t, player, travel = 0) {
   r.head.rotation.x = 0.07 + player.look * 0.53 + c * 0.28;
   r.head.rotation.y = -walk * 0.089;
   for (const s of [-1, 1]) {
+    const lift = player.move === "vault" ? jump : 0;
+    r["upper" + s].rotation.x = -0.43 * lift + 0.06 * s * walk;
+    r["lower" + s].rotation.x =
+      0.3 * lift -
+      (player.reload ? 0.36 * Math.sin((player.reload * Math.PI) / 36) : 0);
     const bend = Math.max(0, s * walk) * 0.46;
     const hip = 0.08 + s * 0.39 * walk + 0.81 * c + jump * (0.56 + s * 0.25);
     const knee = -0.16 - bend - 1.79 * c - 0.83 * jump;

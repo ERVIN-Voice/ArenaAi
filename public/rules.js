@@ -11,14 +11,18 @@ export const shop = [
   { name: "Импульс", price: 300, size: 1 },
   { name: "Клинок", price: 0, damage: 55, delay: 10 },
   { name: "Модуль", price: 0 },
+  { name: "Пульсар", price: 1850, size: 40, damage: 13, delay: 2 },
+  { name: "Комета", price: 2200, size: 14, damage: 49, delay: 6 },
+  { name: "Неон", price: 900, size: 18, damage: 18, delay: 3 },
 ];
+export const offers = [1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 13];
 export function buy(p, n) {
   const item = shop[n];
   if (
     !Number.isInteger(n) ||
     !item ||
     !n ||
-    n > 8 ||
+    !offers.includes(n) ||
     !p.h ||
     p.cash < item.price
   )
@@ -26,12 +30,12 @@ export function buy(p, n) {
   if (n === 8) {
     if (p.ammo[n]) return false;
     p.ammo[n] = 1;
-  } else if (n === 7) {
+  } else if (n === 7 || n === 13) {
     if (p.secondary) return false;
     p.secondary = n;
     p.weapon = n;
-    p.ammo[n] = 7;
-    p.reserve[n] = 35;
+    p.ammo[n] = item.size;
+    p.reserve[n] = item.size * 5;
     p.reload = 0;
   } else if (n === 4) {
     if (!p.t || p.kit) return false;

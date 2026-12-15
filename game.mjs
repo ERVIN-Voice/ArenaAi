@@ -1,3 +1,4 @@
+import { resetMotion, advance } from "./movement.mjs";
 import { think, resetBot } from "./bots.mjs";
 import {
   shop,
@@ -21,6 +22,7 @@ const http = createServer((q, r) => {
       "art.js",
       "district.js",
       "operators.js",
+      "ragdoll.js",
       "cargo.jpg",
       "geometries/RoundedBoxGeometry.js",
       "utils/BufferGeometryUtils.js",
@@ -86,6 +88,7 @@ function createRoom(mode) {
       p.kit = false;
     }
     resetBot(p);
+    resetMotion(p);
     if (!p.h) p.secondary = 0;
     p.weapon = p.primary || p.secondary;
     let orb = p.h ? p.ammo[8] : 0;
@@ -276,21 +279,13 @@ function createRoom(mode) {
         ({ keys, fire, pitch } = think(p, players, bomb, round, mode));
       } else p.a = i.a || 0;
       p.look = +Math.max(-1.45, Math.min(1.45, pitch)).toFixed(3);
-      p.duck = keys.includes("c") && !p.y;
-      let f = keys.includes("w") - keys.includes("s"),
-        l = keys.includes("d") - keys.includes("a"),
-        speed =
-          (p.bot ? 0.14 : p.duck ? 0.095 : keys.includes("q") ? 0.13 : 0.26) /
-          Math.max(1, Math.hypot(f, l)),
-        c = Math.cos(p.a),
-        s = Math.sin(p.a),
-        x = p.x + (l * c - f * s) * speed,
-        z = p.z - (f * c + l * s) * speed;
-      if (clear(x, p.z)) p.x = x;
-      if (clear(p.x, z)) p.z = z;
-      if (!p.duck && keys.includes(" ") && !p.y) p.v = 0.23;
-      p.y = Math.max(0, p.y + p.v);
-      p.v -= 0.025;
+      advance(p, keys);
+      const s = Math.sin(p.a),
+        c = Math.cos(p.a);
+      if (p.move === "vault") {
+        p.progress = 0;
+        continue;
+      }
       if (!p.primary && keys.includes("e")) {
         const index = drops.findIndex(
           (o) => Math.hypot(p.x - o.x, p.z - o.z) < 1.8,

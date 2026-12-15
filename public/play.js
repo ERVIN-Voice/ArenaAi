@@ -1,3 +1,4 @@
+import { fall, animateFalls } from "./ragdoll.js";
 import { district } from "./district.js";
 import { createOperatorMesh, pose, setupShowroom } from "./operators.js";
 import {
@@ -42,7 +43,7 @@ function drawItems() {
     m.material.opacity = o.life > 0 ? 1 : 0.42 + o.life * 0.08;
   });
 }
-import { shop, viewpoint, modes, zone } from "./rules.js";
+import { shop, viewpoint, modes, zone, offers } from "./rules.js";
 let shopping = false,
   board = false,
   low = false,
@@ -199,6 +200,9 @@ function init() {
     gun.add(m);
   }
   previews(renderer, views, buttons);
+  // The hand pivot is shared by the first-person rig and the inspection pose.
+  views[9].position.set(0.016, -0.034, 0.012);
+  views[9].rotation.set(0.32, 0.81, -0.34);
   addGloves(gun);
   gun.rotation.y = 0.19;
   flash = box(gun, 0, 0, -0.69, 0.08, 0.07, 0.16, 0xffac32);
@@ -214,7 +218,7 @@ function init() {
 }
 const effects = [];
 function burst(p) {
-  if (low || p.weapon >= 8) return;
+  if (low || !shop[p.weapon].size || p.weapon === 8) return;
   const eye = new T.Vector3(p.x, p.y + (p.duck ? 1.08 : 1.55), p.z),
     dir = new T.Vector3(-Math.sin(p.a), 0, -Math.cos(p.a));
   if (p.id === id) cam.getWorldDirection(dir);
@@ -313,12 +317,17 @@ const categories = [
   "Основной",
   "Запасной",
   "Предмет",
+  "Основной",
+  "Основной",
+  "Запасной",
 ];
-const buttons = shop.slice(1, 9).map((item, j) => {
+const buttons = offers.map((n, j) => {
+  const item = shop[n];
   const button = document.createElement("button");
-  button.innerHTML = `<kbd>${j + 1}</kbd><b>${item.name}</b><span>${categories[j]}</span><em></em>`;
+  button.dataset.item = n;
+  button.innerHTML = `<kbd>${"1234567890-"[j]}</kbd><b>${item.name}</b><span>${categories[j]}</span><em></em>`;
   button.onclick = () => {
-    if (shopping && state.freeze) ws.send(JSON.stringify({ buy: j + 1 }));
+    if (shopping && state.freeze) ws.send(JSON.stringify({ buy: n }));
   };
   choices.append(button);
   return button;
@@ -329,19 +338,20 @@ function renderStore(p) {
   text(wallet, `$${p.cash}`);
   text(countdown, `РАУНД ${state.round} · ${state.freeze} С`);
   buttons.forEach((button, j) => {
-    const n = j + 1,
+    const n = offers[j],
       price = shop[n].price;
     const owned =
       p.primary === n ||
       (n === 3 && p.armor === 100) ||
       (n === 4 && p.kit) ||
-      (n === 7 && p.secondary) ||
+      n === p.secondary ||
       (n === 8 && p.ammo[8]);
     const blocked = owned
       ? "Куплено"
       : n === 4 && (!team || mode !== "classic")
         ? "—"
-        : [1, 2, 5, 6].includes(n) && p.primary
+        : ([1, 2, 5, 6, 11, 12].includes(n) && p.primary) ||
+            ([7, 13].includes(n) && p.secondary)
           ? "Занято"
           : "";
     text(button.lastElementChild, blocked || `$${price}`);
@@ -351,7 +361,8 @@ function renderStore(p) {
 let displayed = -1,
   switched = 0,
   inspection = 0,
-  prevFrame = 0;
+  prevFrame = 0,
+  bank = 0;
 function draw(t) {
   requestAnimationFrame(draw);
   if (!me) return;
@@ -362,6 +373,9 @@ function draw(t) {
     watching,
     eye === me ? "" : `←   НАБЛЮДЕНИЕ   ${eye.name}   ·   +${eye.h}   →`,
   );
+  const dt = Math.min(0.1, (t - prevFrame) * 0.001);
+  prevFrame = t;
+  animateFalls(t);
   drawItems();
   updateEffects(t);
   let g = radar.getContext("2d");
@@ -429,17 +443,17 @@ function draw(t) {
     m.visible = true;
     const x = m.position.x,
       z = m.position.z;
-    m.position.lerp(temp.set(p.x, p.y, p.z), 0.42);
+    m.position.lerp(temp.set(p.x, p.y, p.z), 1 - Math.exp(-32 * dt));
     pose(m, t, p, Math.hypot(m.position.x - x, m.position.z - z));
     m.rotation.y = p.a;
   }
   cam.position.lerp(
     temp.set(eye.x, (eye.duck ? 1.08 : 1.55) + eye.y, eye.z),
-    cameraId === eye.id ? 0.5 : 1,
+    cameraId === eye.id ? 1 - Math.exp(-38 * dt) : 1,
   );
   cameraId = eye.id;
   cam.rotation.set(eye === me ? pitch : eye.look, yaw, 0, "YXZ");
-  const longView = [1, 2, 5, 6].includes(eye.weapon);
+  const longView = [1, 2, 5, 6, 11, 12].includes(eye.weapon);
   const sway =
     Math.hypot(cam.position.x - eye.x, cam.position.z - eye.z) > 0.025
       ? 0.005
@@ -451,8 +465,7 @@ function draw(t) {
       sway * Math.sin(t * 0.02),
     (longView ? -0.47 : -0.36) + (performance.now() - last < 80 ? 0.026 : 0),
   );
-  const dt = Math.min(0.1, (t - prevFrame) * 0.001);
-  prevFrame = t;
+
   if (displayed !== eye.weapon) {
     switched = t;
     displayed = eye.weapon;
@@ -473,6 +486,21 @@ function draw(t) {
     0.19 + inspection * 1.02,
     0.4 * dip + 0.33 * lift - 0.28 * inspection,
   );
+  const slide = eye.move === "slide",
+    vault = eye.move === "vault" ? Math.min(1, eye.y) : 0;
+  const roll = slide ? -0.11 : eye.move === "wall" ? 0.084 : 0;
+  bank += (roll - bank) * (1 - Math.exp(-14 * dt));
+  cam.rotation.z = bank;
+  gun.position.y -= vault * 0.21 + (slide ? 0.053 : 0);
+  gun.rotation.z += vault * 0.69 + dip * 0.33;
+  if (eye.weapon === 9) {
+    const arc = Math.sin(Math.PI * Math.min(1, Math.max(0, (t - last) / 315)));
+    gun.position.x += 0.035 - 0.17 * arc;
+    gun.position.y -= 0.012 - 0.038 * arc;
+    gun.rotation.y += 0.52 * arc - 0.48 * inspection;
+    gun.rotation.x -= kick * 0.52;
+    gun.rotation.z -= 0.42 * arc;
+  }
   if (eye.weapon === 10) {
     gun.rotation.x += 0.64;
     gun.position.y -= 0.055;
@@ -490,7 +518,11 @@ function draw(t) {
     0.022,
     [-0.26, -0.59, -0.67, 0, 0, -0.82, -0.63, -0.34][eye.weapon] || -0.4,
   );
-  flash.visible = eye === me && t - last < 48 && eye.weapon < 8;
+  flash.visible =
+    eye === me &&
+    t - last < 48 &&
+    !!shop[eye.weapon].damage &&
+    eye.weapon !== 9;
   gun.visible = !!eye.h && !zoom;
   renderer.render(scene, cam);
 }
@@ -531,6 +563,7 @@ go.onclick = () => {
       return;
     }
     if (state?.round !== data.round) {
+      animateFalls(0, true);
       toggleStore(!!data.freeze);
       a = team ? Math.PI : 0;
       pitch = 0;
@@ -585,6 +618,8 @@ go.onclick = () => {
     if (state)
       for (const q of data.players) {
         const old = state.players.find((o) => o.id === q.id);
+        if (old?.h && !q.h && state.round === data.round)
+          fall(scene, old, performance.now());
         if (old && old.shot !== q.shot) burst(q);
       }
     state = data;
@@ -610,7 +645,7 @@ go.onclick = () => {
     );
     text(
       stats,
-      `${p.name}  ${team ? "ЗАЩИТА" : "АТАКА"}   + ${p.h}   ◇ ${p.armor}   $${p.cash}   ${shop[p.weapon].name}  ${p.weapon >= 8 ? "" : p.reload ? "Перезарядка" : p.ammo[p.weapon] + " / " + p.reserve[p.weapon]}  ${low ? "ECO" : ""}`,
+      `${p.name}  ${team ? "ЗАЩИТА" : "АТАКА"}   + ${p.h}   ◇ ${p.armor}   $${p.cash}   ${shop[p.weapon].name}  ${!shop[p.weapon].size || p.weapon === 8 ? "" : p.reload ? "Перезарядка" : p.ammo[p.weapon] + " / " + p.reserve[p.weapon]}  ${low ? "ECO" : ""}`,
     );
     text(log, data.feed.join("\n"));
     text(
@@ -671,8 +706,11 @@ onkeydown = (e) => {
     onresize();
   }
   if (e.code === "KeyG" && !shopping) ws.send(JSON.stringify({ drop: true }));
-  if (/^Digit[1-8]$/.test(e.code))
-    ws.send(JSON.stringify({ [shopping ? "buy" : "slot"]: +e.code.at(-1) }));
+  if (shopping && (e.code === "Minus" || /^Digit[0-9]$/.test(e.code))) {
+    const i = e.code === "Minus" ? 10 : "1234567890".indexOf(e.code.at(-1));
+    buttons[i].click();
+  } else if (!shopping && /^Digit[1-5]$/.test(e.code))
+    ws.send(JSON.stringify({ slot: +e.code.at(-1) }));
   if (binding[e.code]) keys.add(binding[e.code]);
 };
 onkeyup = (e) => {

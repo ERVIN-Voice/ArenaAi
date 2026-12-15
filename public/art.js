@@ -36,6 +36,9 @@ const palettes = [
   [0xec6821, 0xffc540, 0x394451],
   [0x15b6c8, 0x99ffff, 0xd9eaf2],
   [0xdf512b, 0x68fec4, 0x414850],
+  [0x6bb916, 0xc7ff24, 0x374456],
+  [0xe37322, 0xffce58, 0xfff6ce],
+  [0xe23a9b, 0x76f4ff, 0x473589],
 ];
 const shell = new THREE.MeshStandardMaterial({
   vertexColors: true,
@@ -159,7 +162,7 @@ function createProp(id) {
     for (let i = -1; i <= 1; i++)
       tile(neon, 0.021 * i, -0.012, 0.013, 0.012, 0.006, 0.004);
   } else {
-    const compact = id === 0 || id === 7;
+    const compact = id === 0 || id === 7 || id === 13;
     const w = compact ? (id === 7 ? 0.059 : 0.048) : 0.076;
     tile(rubber, 0, -0.062, 0, 0.04, 0.122, 0.062, 0.007, 0.23);
     tile(dark, 0, -0.11, 0.01, 0.047, 0.018, 0.069);
@@ -180,6 +183,13 @@ function createProp(id) {
       tile(neon, 0, 0.03, 0.052, 0.018, 0.004, 0.002);
       bands(0.026, 0.023, w + 0.006, 0.039, 4, 0.011, dark);
       tile(paint, 0, 0.044, -0.052, 0.014, 0.004, 0.096);
+      if (id === 13) {
+        for (const side of [-1, 1]) {
+          tile(paint, side * 0.025, 0.025, -0.117, 0.012, 0.03, 0.131);
+          tile(neon, side * 0.032, 0.029, -0.117, 0.003, 0.005, 0.125);
+        }
+        bands(0.046, -0.08, 0.049, 0.009, 4, 0.015, neon);
+      }
       if (id === 7) {
         tile(ceramic, 0, -0.006, -0.19, 0.064, 0.069, 0.08, 0.009);
         bands(0.018, -0.178, 0.068, 0.037, 3, 0.016, paint);
@@ -213,6 +223,36 @@ function createProp(id) {
       }
       emblems(0.045, 0.011, -0.038);
       switch (id) {
+        case 11:
+          tile(ceramic, 0, 0.002, -0.252, 0.09, 0.079, 0.22, 0.019);
+          bands(0.005, -0.179, 0.093, 0.084, 8, 0.021, paint);
+          for (const side of [-1, 1]) {
+            tile(dark, side * 0.046, 0.002, -0.25, 0.009, 0.046, 0.187);
+            tile(neon, side * 0.052, 0.004, -0.25, 0.005, 0.014, 0.158);
+          }
+          disc(rubber, 0.01, -0.371, 0.034, 0.049);
+          disc(neon, 0.01, -0.39, 0.035, 0.006);
+          break;
+        case 12:
+          tile(paint, 0, 0.011, -0.252, 0.069, 0.061, 0.205, 0.013);
+          for (const side of [-1, 1]) {
+            tile(
+              ceramic,
+              side * 0.036,
+              0.019,
+              -0.315,
+              0.013,
+              0.052,
+              0.295,
+              0.007,
+            );
+            tile(neon, side * 0.044, 0.016, -0.301, 0.004, 0.009, 0.238);
+          }
+          disc(dark, 0.02, -0.45, 0.026, 0.19);
+          bands(0.02, -0.49, 0.053, 0.054, 3, 0.018, paint);
+          tile(dark, 0, 0.067, -0.13, 0.064, 0.042, 0.089);
+          tile(neon, 0, 0.069, -0.084, 0.042, 0.017, 0.003);
+          break;
         case 1:
           tile(paint, 0, 0.011, -0.222, 0.073, 0.075, 0.123, 0.012);
           bands(0.012, -0.192, 0.077, 0.08, 5, 0.015, dark);
@@ -285,8 +325,8 @@ export function previews(renderer, models, buttons) {
   const old = renderer.getViewport(new THREE.Vector4());
   renderer.setViewport(0, 0, 224, 96);
   stage.background = new THREE.Color(0x1f2a34);
-  for (const [i, button] of buttons.entries()) {
-    const model = models[i + 1];
+  for (const button of buttons) {
+    const model = models[button.dataset.item];
     if (!model) continue;
     const copy = model.clone();
     copy.rotation.set(0.15, 1.25, 0.08);
