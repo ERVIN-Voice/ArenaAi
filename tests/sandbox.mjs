@@ -17,7 +17,7 @@ const gl = {
   getUniformLocation: (_, name) => ({ name }), createBuffer: () => { calls.buffers++; return {}; },
   bindBuffer() {}, bufferData() {}, viewport() {}, enable() {}, depthFunc() {}, blendFunc() {},
   clearColor() {}, useProgram() {}, uniform3fv() {}, uniform1f() {}, uniformMatrix4fv() {},
-  enableVertexAttribArray() {}, vertexAttribPointer() {}, clear() {}, drawArrays() { calls.draws++; },
+  enableVertexAttribArray() {}, vertexAttribPointer() {}, uniformMatrix3fv() {}, clear() {}, drawArrays() { calls.draws++; },
 };
 window.HTMLCanvasElement.prototype.getContext = function (type) { return type === 'webgl' ? gl : null; };
 window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
