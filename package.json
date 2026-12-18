@@ -1,13 +1,15 @@
 {
-  "name": "neon-void",
+  "name": "eldglint",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "NEON VOID — неоновый аркадный twin-stick шутер на чистом Canvas 2D",
+  "description": "ЭЛЬДГЛИНТ — 3D-песочница с четырьмя стихиями и живым магическим островом",
   "scripts": {
-    "start": "python3 -m http.server 8080 --bind 0.0.0.0",
+    "start": "node scripts/serve.js",
+    "dev": "node scripts/serve.js",
     "test": "node tests/smoke.mjs",
     "test:ui": "node tests/ui.mjs",
+    "test:sandbox": "node tests/sandbox.mjs",
     "balance": "node tests/balance.mjs",
     "shots": "node tests/render-shots.mjs"
   },

@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import { JSDOM } from 'jsdom';
 
-const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const html = fs.readFileSync(new URL('../legacy.html', import.meta.url), 'utf8');
 const dom = new JSDOM(html, {
   url: 'http://localhost/',
   pretendToBeVisual: true,
