@@ -4,21 +4,28 @@ import { target } from "./public/rules.js";
 const graphs = new WeakMap();
 function graph(arena) {
   if (graphs.has(arena)) return graphs.get(arena);
-  const { clear } = arena;
+  const { clear, limit = 24 } = arena;
   const cells = new Map();
-  for (let x = -24; x <= 24; x++)
-    for (let z = -24; z <= 24; z++)
-      if (clear(x, z, 0.42)) cells.set(x * 64 + z, { x, z, links: [] });
+  for (let x = -limit; x <= limit; x++)
+    for (let z = -limit; z <= limit; z++)
+      if (clear(x, z, 0.42))
+        cells.set(x * 128 + z, {
+          x,
+          z,
+          height: arena.ground?.(x, z) ?? 0,
+          links: [],
+        });
   for (const cell of cells.values())
     for (const dx of [-1, 0, 1])
       for (const dz of [-1, 0, 1]) {
         const { x, z } = cell,
-          next = cells.get((x + dx) * 64 + z + dz);
+          next = cells.get((x + dx) * 128 + z + dz);
         if (
           next &&
           cell !== next &&
-          clear(x + dx, z, 0.42) &&
-          clear(x, z + dz, 0.42)
+          Math.abs(cell.height - next.height) < 0.59 &&
+          cells.has((x + dx) * 128 + z) &&
+          cells.has(x * 128 + z + dz)
         )
           cell.links.push(next);
       }
@@ -27,7 +34,7 @@ function graph(arena) {
 }
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 function nearest(p, cells) {
-  const exact = cells.get(Math.round(p.x) * 64 + Math.round(p.z));
+  const exact = cells.get(Math.round(p.x) * 128 + Math.round(p.z));
   if (exact) return exact;
   let best,
     d = Infinity;
@@ -101,7 +108,13 @@ export function think(
     let d = distance(p, q),
       angle = bearing(p, q);
     if (d >= closest || Math.abs(delta(angle - p.a)) > 1.12) continue;
-    if (target({ x: p.x, z: p.z, t: p.t, a: angle }, players, arena)[0] === q) {
+    if (
+      target(
+        { x: p.x, z: p.z, t: p.t, y: p.y, a: angle },
+        players,
+        arena,
+      )[0] === q
+    ) {
       seen = q;
       closest = d;
     }
@@ -129,7 +142,10 @@ export function think(
               : "",
       fire:
         --m.wait <= 0 && Math.abs(delta(aim - p.a)) < 0.06 && m.tick % 22 < 14,
-      pitch: Math.atan2((seen.duck ? 0.77 : 1.13) + seen.y - 1.55, closest),
+      pitch: Math.atan2(
+        (seen.duck ? 0.77 : 1.13) + seen.y - p.y - 1.55,
+        closest,
+      ),
     };
   }
   m.focus = null;

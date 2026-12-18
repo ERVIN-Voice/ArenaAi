@@ -55,7 +55,7 @@ export function buy(p, n) {
   return true;
 }
 // Precompute wall bounds once; test the ray against each rectangle, not every step.
-export function target(p, players, { bounds } = arenas.medina) {
+export function target(p, players, { bounds, ground } = arenas.medina) {
   const dx = -Math.sin(p.a),
     dz = -Math.cos(p.a);
   let hit,
@@ -70,6 +70,14 @@ export function target(p, players, { bounds } = arenas.medina) {
     hit = q;
   }
   if (!hit) return [];
+  if (ground) {
+    const start = (p.y ?? 0) + (p.duck ? 1.08 : 1.55),
+      end = (hit.y ?? 0) + (hit.duck ? 0.77 : 1.13);
+    for (let s = 0.35; s < near; s += 0.35) {
+      const y = start + ((end - start) * s) / near;
+      if (ground(p.x + s * dx, p.z + s * dz, y) > y) return [];
+    }
+  }
   const ix = 1 / (dx || 1e-12),
     iz = 1 / (dz || 1e-12);
   for (const [left, right, top, bottom] of bounds) {

@@ -13,8 +13,21 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs";
 import { WebSocketServer } from "ws";
 import { arenas } from "./public/map.js";
+import { buildSync } from "esbuild";
+const dustBundle = buildSync({
+  entryPoints: ["dust-entry.js"],
+  bundle: true,
+  write: false,
+  format: "esm",
+  external: ["three"],
+  minify: true,
+}).outputFiles[0].contents;
 const http = createServer((q, r) => {
   let f = q.url.split("?")[0].slice(1) || "index.html";
+  if (f === "dust-view.js") {
+    r.setHeader("Content-Type", "text/javascript");
+    return r.end(dustBundle);
+  }
   if (f === "servers") {
     r.writeHead(200, {
       "Content-Type": "application/json",
@@ -41,6 +54,7 @@ const http = createServer((q, r) => {
     ![
       "index.html",
       "map.js",
+      "dust.js",
       "rules.js",
       "art.js",
       "district.js",
@@ -172,12 +186,16 @@ function createRoom(mode, arena, info = null, host = null) {
     p.reserve = p.ammo.map((n) => n * 3);
     p.duck = false;
     p.look = 0;
-    Object.assign(p, {
+    const { x, z } = arena.spawn?.(p.t, p.slot) ?? {
       x: p.slot * 2 - 2,
       z: p.t ? -22 : 22,
+    };
+    Object.assign(p, {
+      x,
+      z,
       a: p.t ? Math.PI : 0,
       v: 0,
-      y: 0,
+      y: arena.ground?.(x, z) ?? 0,
       h: 100,
 
       reload: 0,
@@ -356,7 +374,7 @@ function createRoom(mode, arena, info = null, host = null) {
         } else {
           o.dx = o.dz = 0;
         }
-        o.y = Math.max(0.15, o.y + o.v);
+        o.y = Math.max((arena.ground?.(o.x, o.z, o.y) ?? 0) + 0.15, o.y + o.v);
         o.v -= 0.042;
       }
       if (!o.life) {
@@ -410,7 +428,7 @@ function createRoom(mode, arena, info = null, host = null) {
           id: p.id,
           x: p.x,
           z: p.z,
-          y: 1.4,
+          y: p.y + 1.4,
           v: 0.31 + pitch * 0.2,
           dx: -s * 0.46,
           dz: -c * 0.46,

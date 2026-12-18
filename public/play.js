@@ -1,3 +1,4 @@
+import { districtDust } from "./dust-view.js";
 import { fall, animateFalls } from "./ragdoll.js";
 import { district } from "./district.js";
 import { createOperatorMesh, pose, setupShowroom } from "./operators.js";
@@ -26,7 +27,7 @@ function drawItems() {
     const m = loot[i];
     m.visible = true;
     m.rotation.set(0, 1.57, 1.5);
-    m.position.set(o.x, 0.19, o.z);
+    m.position.set(o.x, (arena.ground?.(o.x, o.z) ?? 0) + 0.19, o.z);
   });
   state.orbs.forEach((o, i) => {
     let m = pulses[i];
@@ -108,7 +109,7 @@ const tiles = Object.values(arenas).map((level, i) => {
   const card = document.createElement("button");
   card.type = "button";
   card.className = "mapCard";
-  card.style.backgroundImage = `linear-gradient(transparent,#080f18ed),url(${level.id === "medina" ? "oldtown" : level.id}.jpg)`;
+  card.style.backgroundImage = `linear-gradient(transparent,#080f18ed),url(${level.id === "dust2" ? "medina" : level.id === "medina" ? "oldtown" : level.id}.jpg)`;
   card.innerHTML = `<b>${level.title}</b><span></span>`;
   card.onclick = () => selectMap(level);
   mapCards.append(card);
@@ -140,7 +141,7 @@ function selectMap(level) {
   text(mapTitle, level.title.toUpperCase());
   menu.style.setProperty(
     "--cover",
-    `url(${level.id === "medina" ? "dusk" : level.id}.jpg)`,
+    `url(${level.id === "dust2" ? "medina" : level.id === "medina" ? "dusk" : level.id}.jpg)`,
   );
   refreshRooms();
 }
@@ -208,20 +209,35 @@ function box(parent, x, y, z, w, h, d, color, geo) {
   return mesh;
 }
 const radarBase = document.createElement("canvas");
+let scaleRadar = 3;
 function paintRadar() {
+  scaleRadar = arena.limit ? 1.55 : 3;
   radarBase.width = radarBase.height = 160;
   const g = radarBase.getContext("2d");
   g.fillStyle = "#101920de";
   g.fillRect(0, 0, 160, 160);
   g.fillStyle = "#847d71";
   for (let [x, z, w, d] of arena.walls)
-    g.fillRect(80 + (x - w / 2) * 3, 80 + (z - d / 2) * 3, w * 3, d * 3);
+    g.fillRect(
+      80 + (x - w / 2) * scaleRadar,
+      80 + (z - d / 2) * scaleRadar,
+      w * scaleRadar,
+      d * scaleRadar,
+    );
   if (mode === "classic") {
     g.fillStyle = "orange";
     g.font = "bold 15px Arial";
-    g.fillText("A", 75 + arena.sites[0].x * 3, 85 + arena.sites[0].z * 3);
+    g.fillText(
+      "A",
+      75 + arena.sites[0].x * scaleRadar,
+      85 + arena.sites[0].z * scaleRadar,
+    );
     g.fillStyle = "#60dce3";
-    g.fillText("B", 75 + arena.sites[1].x * 3, 85 + arena.sites[1].z * 3);
+    g.fillText(
+      "B",
+      75 + arena.sites[1].x * scaleRadar,
+      85 + arena.sites[1].z * scaleRadar,
+    );
   }
 }
 function init() {
@@ -264,6 +280,7 @@ function init() {
   sun.shadow.normalBias = 0.025;
   scene.add(sun);
   if (arena.id === "medina") district(scene, box, mode === "classic");
+  else if (arena.id === "dust2") districtDust(scene);
   else weather = outpost(scene, box, arena, mode === "classic", sun);
   if (mode === "control") {
     ring = new T.Mesh(
@@ -271,7 +288,12 @@ function init() {
       new T.MeshBasicMaterial({ color: 0xffffff }),
     );
     ring.rotation.x = -Math.PI / 2;
-    ring.position.set(zone.x, 0.035, zone.z);
+    if (arena.ground) ring.rotation.x += Math.atan(1.8 / 26);
+    ring.position.set(
+      zone.x,
+      (arena.ground?.(zone.x, zone.z) ?? 0) + 0.035,
+      zone.z,
+    );
     scene.add(ring);
   }
   batchMap();
@@ -679,11 +701,11 @@ function draw(t) {
     ring.material.color.set(color);
     g.strokeStyle = color;
     g.beginPath();
-    g.arc(80 + zone.x * 3, 80, zone.r * 3, 0, Math.PI * 2);
+    g.arc(80 + zone.x * scaleRadar, 80, zone.r * scaleRadar, 0, Math.PI * 2);
     g.stroke();
   }
   g.save();
-  g.translate(80 + 3 * eye.x, 80 + 3 * eye.z);
+  g.translate(80 + scaleRadar * eye.x, 80 + scaleRadar * eye.z);
   g.rotate(-yaw);
   g.fillStyle = "#afff8f55";
   g.beginPath();
@@ -694,7 +716,11 @@ function draw(t) {
   for (let m of Object.values(models)) m.visible = false;
   if (state.bomb) {
     models.b.visible = true;
-    models.b.position.set(state.bomb.x, 0.16, state.bomb.z + 0.247);
+    models.b.position.set(
+      state.bomb.x,
+      (arena.ground?.(state.bomb.x, state.bomb.z) ?? 0) + 0.16,
+      state.bomb.z + 0.247,
+    );
     if (lastSecond !== state.time) {
       lastSecond = state.time;
       display.material.map?.dispose();
@@ -702,19 +728,24 @@ function draw(t) {
       display.material.needsUpdate = true;
     }
     g.fillStyle = "red";
-    g.fillRect(77 + state.bomb.x * 3, 77 + state.bomb.z * 3, 6, 6);
+    g.fillRect(
+      77 + state.bomb.x * scaleRadar,
+      77 + state.bomb.z * scaleRadar,
+      6,
+      6,
+    );
   }
   for (let p of state.players) {
     if (!p.h) continue;
     if (p.t === team) {
       g.fillStyle = p === eye ? "lime" : "cyan";
-      g.fillRect(77 + 3 * p.x, 77 + 3 * p.z, 6, 6);
+      g.fillRect(77 + scaleRadar * p.x, 77 + scaleRadar * p.z, 6, 6);
       if (expanded) {
         g.font = "bold 6px Arial";
         g.fillText(
           p.name,
-          Math.max(1, Math.min(115, 75 + p.x * 3)),
-          p.z < -19 ? 90 + p.z * 3 : 75 + p.z * 3,
+          Math.max(1, Math.min(115, 75 + p.x * scaleRadar)),
+          p.z < -19 ? 90 + p.z * scaleRadar : 75 + p.z * scaleRadar,
           43,
         );
       }
@@ -1003,7 +1034,13 @@ function startGame() {
       for (const q of data.players) {
         const old = state.players.find((o) => o.id === q.id);
         if (old?.h && !q.h && state.round === data.round)
-          fall(scene, old, performance.now(), arena.walls);
+          fall(
+            scene,
+            old,
+            performance.now(),
+            arena.walls,
+            arena.ground?.(old.x, old.z, old.y),
+          );
         if (old && old.shot !== q.shot) burst(q);
       }
     previous = state;

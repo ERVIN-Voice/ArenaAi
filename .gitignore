@@ -4,3 +4,4 @@ npm-debug.log*
 *.log
 /screenshots/
 /tmp/
+/dust2/dist/

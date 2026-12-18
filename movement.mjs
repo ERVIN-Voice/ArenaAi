@@ -38,7 +38,18 @@ function vaultPath(p, dx, dz, walls) {
   }
   return null;
 }
-export function advance(p, keys, { walls, clear } = arenas.medina) {
+export function advance(p, keys, arena = arenas.medina) {
+  const base = arena.ground?.(p.x, p.z, p.y) ?? 0;
+  p.y -= base;
+  const clear = arena.ground
+    ? (x, z) =>
+        arena.clear(x, z) && arena.ground(x, z, base) <= base + 0.58 + p.y
+    : arena.clear;
+  step(p, keys, { walls: arena.walls, clear });
+  const floor = arena.ground?.(p.x, p.z, base) ?? 0;
+  p.y += Number.isFinite(floor) ? floor : base;
+}
+function step(p, keys, { walls, clear }) {
   if (!motion.has(p)) resetMotion(p);
   const m = motion.get(p),
     jump = keys.includes(" "),

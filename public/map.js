@@ -171,3 +171,27 @@ export const arenas = {
     ],
   ),
 };
+import { cover, ground } from "./dust.js";
+const dust = arena(
+  "dust2",
+  "Dust2",
+  "Песчаный город",
+  cover,
+  [
+    { x: 32, z: -33 },
+    { x: -26, z: -29 },
+  ],
+  [
+    { x: -27, z: 1 },
+    { x: 41, z: 2 },
+  ],
+);
+const inside = dust.clear;
+dust.clear = (x, z, r) => Number.isFinite(ground(x, z)) && inside(x, z, r);
+dust.ground = ground;
+dust.limit = 49;
+dust.spawn = (team, slot) => ({
+  x: (team ? 23 : 1) + slot * 2 - 2,
+  z: team ? -20 : 39,
+});
+arenas.dust2 = dust;

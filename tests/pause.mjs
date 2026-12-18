@@ -55,7 +55,7 @@ test(
     t.after(() => server.kill());
     const [out] = await once(server.stdout, "data");
     const host = `127.0.0.1:${Number(out.toString().trim())}`;
-    for (const map of ["medina", "tide", "polar"])
+    for (const map of ["medina", "tide", "polar", "dust2"])
       for (const mode of ["classic", "control", "elimination"]) {
         const ws = new WebSocket(`ws://${host}/?map=${map}&mode=${mode}`);
         t.after(() => ws.terminate());
@@ -69,7 +69,7 @@ test(
         assert.equal(snapshot.players.filter((p) => !p.bot).length, 1);
       }
     const counts = await (await fetch(`http://${host}/rooms`)).json();
-    assert.equal(Object.keys(counts).length, 9);
+    assert.equal(Object.keys(counts).length, 12);
     for (const teams of Object.values(counts)) assert.deepEqual(teams, [0, 1]);
   },
 );

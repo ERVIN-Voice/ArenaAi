@@ -141,8 +141,12 @@ test("new shop slots coexist and cannot buy reserved items", () => {
 import { arenas } from "../public/map.js";
 for (const arena of Object.values(arenas))
   test(`${arena.title}: paths connect every spawn to both sites, flanks and centre`, () => {
-    for (const z of [-22, 22])
-      for (const x of [-2, 0, 2]) {
+    for (const team of [0, 1])
+      for (const slot of [0, 1, 2]) {
+        const { x, z } = arena.spawn?.(team, slot) ?? {
+          x: slot * 2 - 2,
+          z: team ? -22 : 22,
+        };
         assert.ok(arena.clear(x, z));
         for (const goal of [...arena.sites, ...arena.lanes, { x: 1, z: 0 }]) {
           const path = route({ x, z }, goal, arena);
@@ -153,3 +157,17 @@ for (const arena of Object.values(arenas))
         }
       }
   });
+test("Dust2: elevated spawn, jumping and the two levels of Short", () => {
+  const map = arenas.dust2;
+  const p = { ...map.spawn(0, 1), y: 5, a: 0 };
+  advance(p, " ", map);
+  assert.ok(p.y > 5);
+  for (let i = 0; i < 24; i++) advance(p, "", map);
+  assert.equal(p.y, 5);
+  for (const y of [0, 4.6]) {
+    const q = { x: 18, z: -20, y, a: 0 };
+    advance(q, "w", map);
+    assert.ok(q.z < -20);
+    assert.equal(q.y, y);
+  }
+});
