@@ -1,0 +1,960 @@
+<!doctype html><meta charset="utf-8" /><title>RIFT / LAN</title
+><style>
+  * {
+    box-sizing: border-box;
+  }
+  body {
+    margin: 0;
+    background: #111;
+    color: #fff;
+    font: bold 14px Arial;
+    overflow: hidden;
+  }
+  #menu {
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(90deg, #080d11aa, transparent 80%),
+      linear-gradient(transparent 65%, #070b10bf),
+      url(dusk.jpg) center/cover;
+    z-index: 3;
+    padding: 0 6vw;
+  }
+  header,
+  footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 12vh;
+    letter-spacing: 2px;
+    font-size: 11px;
+  }
+  header {
+    border-bottom: 1px solid #ffffff38;
+  }
+  strong {
+    font: italic 1000 27px Arial;
+    letter-spacing: -2px;
+  }
+  strong:before {
+    content: "///";
+    color: #ffab32;
+    margin-right: 12px;
+    letter-spacing: 1px;
+  }
+  main {
+    position: absolute;
+    top: 49%;
+    transform: translateY(-48%);
+  }
+  small {
+    color: #ffb342;
+    letter-spacing: 4px;
+    font-size: 12px;
+  }
+  h1 {
+    font: italic 1000 clamp(72px, 10vw, 170px)/0.9 Arial;
+    letter-spacing: -0.075em;
+    margin: 20px 0;
+  }
+  p {
+    letter-spacing: 2px;
+    color: #ddd;
+    margin-bottom: 5vh;
+  }
+  button {
+    cursor: pointer;
+    background: #13171bc9;
+    color: white;
+    border: 1px solid #ffffff55;
+    padding: 17px 28px;
+    font: bold 14px Arial;
+    letter-spacing: 1px;
+  }
+  button.active {
+    border-color: #ffb33e;
+    color: #ffb33e;
+    background: #ffa3211c;
+  }
+  button:hover {
+    filter: brightness(1.25);
+  }
+  #go {
+    display: block;
+    width: 100%;
+    margin-top: 14px;
+    background: #ffad33;
+    color: #141414;
+    padding: 21px;
+    text-align: left;
+    border: none;
+    font-size: 17px;
+  }
+  footer {
+    position: absolute;
+    bottom: 0;
+    width: 88%;
+    border-top: 1px solid #ffffff38;
+    color: #ddd;
+  }
+  #hud,
+  #cross {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    top: 3%;
+    text-align: center;
+    text-shadow: 1px 2px 4px black;
+    font-size: 20px;
+  }
+  #cross {
+    top: 50%;
+    transform: translate(-50%, -50%);
+    color: #9fff80;
+  }
+  #stats {
+    position: absolute;
+    bottom: 5%;
+    left: 5%;
+    font-size: 24px;
+    background: #111b;
+    padding: 14px;
+  }
+  #radar {
+    position: absolute;
+    left: 2%;
+    top: 3%;
+  }
+  dialog {
+    background: #15191e;
+    color: white;
+    border: 1px solid #555;
+    line-height: 2;
+    padding: 35px;
+  }
+  dialog::backdrop {
+    background: #000a;
+  }
+</style>
+<style>
+  #lobby {
+    display: flex;
+    gap: 8px;
+    width: min(405px, 88vw);
+  }
+  #lobby > * {
+    background: #0c141ee8;
+    color: white;
+    font: bold 14px Arial;
+    padding: 12px;
+    border: 1px solid #ffffff55;
+    min-width: 0;
+    flex: 1;
+  }
+  #lobby input {
+    width: 42%;
+  }
+  #lobby select {
+    flex: 1.4;
+    color: #ffbf61;
+  }
+  #rulesHint {
+    font: 13px Arial;
+    letter-spacing: 0;
+    margin: 10px 0 20px;
+    color: #ececec;
+  }
+  @media (max-height: 610px) {
+    main h1 {
+      font-size: 60px;
+      margin: 9px 0;
+    }
+    #menu button,
+    #menu #go {
+      padding: 11px 18px;
+    }
+    #rulesHint {
+      margin: 5px 0 9px;
+    }
+  }
+</style>
+<style>
+  #menu {
+    background:
+      linear-gradient(90deg, #060c13ee, #0b121bb0 32%, transparent 83%),
+      linear-gradient(transparent 55%, #060b11d9),
+      var(--cover, url(dusk.jpg)) center/cover;
+    overflow: auto;
+  }
+  #menu main {
+    width: min(440px, 88vw);
+    top: 50%;
+    transform: translateY(-50%);
+  }
+  #menu h1 {
+    font-size: min(10vw, 14vh, 112px);
+    margin: 1.8vh 0 3vh;
+  }
+  #mapCards {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 9px;
+    margin-bottom: 15px;
+  }
+  #menu .mapCard {
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    background-size: cover;
+    background-position: center;
+    height: clamp(54px, 11vh, 95px);
+    padding: 9px;
+    letter-spacing: 0;
+    font-size: 14px;
+    border-radius: 4px;
+    box-shadow: 0 3px 16px #0005;
+  }
+  .mapCard span {
+    font-size: 11px;
+    color: #ccd2d6;
+  }
+  .mapCard[aria-pressed="true"] {
+    outline: 2px solid #ffb344;
+    outline-offset: -2px;
+    color: #ffb344;
+  }
+  #menu #lobby {
+    width: 100%;
+  }
+  #teams {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  #teams #go {
+    grid-column: span 2;
+    margin: 0;
+  }
+  #menu button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  @media (max-height: 650px) {
+    #menu header,
+    #menu footer {
+      height: 10vh;
+    }
+    #menu h1 {
+      font-size: 10vh;
+      margin: 1.3vh 0 2vh;
+    }
+    #mapCards {
+      margin-bottom: 8px;
+    }
+    #menu #go,
+    #menu button,
+    #lobby > * {
+      padding: 10px;
+    }
+    #menu #rulesHint {
+      margin: 6px 0 10px;
+    }
+  }
+  @media (max-width: 600px) {
+    #menu main {
+      width: 88vw;
+    }
+    #menu h1 {
+      font-size: 16vw;
+    }
+    #menu .mapCard {
+      font-size: 12px;
+      padding: 6px;
+    }
+    #menu footer {
+      font-size: 0;
+    }
+    #menu footer button {
+      padding: 10px;
+      font-size: 11px;
+    }
+    #menu #teams button {
+      padding: 14px 7px;
+      font-size: 12px;
+    }
+  }
+  @media (max-height: 430px) {
+    #menu main {
+      position: relative;
+      top: 0;
+      transform: none;
+      margin: 15px 0;
+    }
+    #menu footer {
+      position: relative;
+      height: 52px;
+    }
+  }
+</style>
+<div id="menu">
+  <header>
+    <strong>RIFT</strong><span id="statusText">●　 ЛОКАЛЬНАЯ СЕТЬ</span>
+  </header>
+  <main>
+    <small id="mapRegion"></small>
+    <h1 id="mapTitle">БАРХАН</h1>
+    <div id="mapCards" aria-label="Карта"></div>
+    <div id="lobby">
+      <input
+        id="nick"
+        maxlength="16"
+        placeholder="Ваш ник"
+        aria-label="Ваш ник"
+        autocomplete="nickname"
+      /><select id="modePick" aria-label="Режим игры"></select>
+    </div>
+    <p id="rulesHint"></p>
+    <div id="teams">
+      <button class="active" id="atk">◈　АТАКА</button>
+      <button id="def">⬡　ЗАЩИТА</button
+      ><button id="go">БЫСТРАЯ ИГРА <span style="float: right">⟶</span></button>
+    </div>
+    <div id="serverButtons">
+      <button id="startServer">＋ Создать сервер</button
+      ><button id="findServer">Присоединиться</button>
+    </div>
+  </main>
+  <footer>
+    <button onclick="helpBox.showModal()">⌨　 УПРАВЛЕНИЕ</button
+    ><button id="inspect">◈　 БОЙЦЫ</button>
+    <button id="openOptions">⚙ Настройки</button>
+  </footer>
+</div>
+<style>
+  #pauseBox {
+    width: min(92vw, 400px);
+    max-height: 92vh;
+    background: linear-gradient(135deg, #1b2935, #0b1219);
+    border: 1px solid #ffffff26;
+    border-top: 3px solid #ffb044;
+    padding: clamp(15px, 3vh, 28px);
+    box-shadow: 0 24px 90px #000a;
+    line-height: 1.35;
+  }
+  #pauseBox::backdrop {
+    background: #060e17af;
+    backdrop-filter: blur(5px);
+  }
+  #pauseBox small {
+    font-size: 10px;
+    letter-spacing: 2px;
+  }
+  #pauseBox h2 {
+    font: italic 1000 42px/1 Arial;
+    letter-spacing: -2px;
+    margin: 10px 0;
+  }
+  #pauseNote {
+    font: 14px/1.45 Arial;
+    color: #c8d3de;
+    min-height: 2.9em;
+  }
+  #pauseBox button {
+    width: 100%;
+    padding: 13px 12px;
+    margin-top: 9px;
+    font-size: 13px;
+  }
+  #pauseBox #resumeGame {
+    color: #121921;
+    background: #ffb044;
+    border-color: #ffb044;
+  }
+  #pauseBox label {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 13px;
+    margin-top: 13px;
+  }
+  #pauseBox output {
+    color: #ffbb58;
+  }
+  #pauseBox input {
+    accent-color: #ffb044;
+    cursor: pointer;
+  }
+  #pauseBox input[type="range"] {
+    display: block;
+    width: 100%;
+    margin: 6px 0;
+  }
+  #pauseBox .pair {
+    display: flex;
+    gap: 8px;
+  }
+  #pauseBox .pair button {
+    font-size: 12px;
+    letter-spacing: 0;
+  }
+  #pauseBox button:focus-visible {
+    outline: 2px solid white;
+    outline-offset: 2px;
+  }
+</style>
+<style>
+  #serverButtons {
+    display: flex;
+    gap: 7px;
+    margin-top: 8px;
+  }
+  #menu #serverButtons button {
+    flex: 1;
+    padding: 11px 5px;
+    font-size: 12px;
+    letter-spacing: 0.2px;
+    background: #101a24ef;
+  }
+  #serverButtons button:hover {
+    color: #ffb144;
+  }
+  #menu #openOptions {
+    padding: 10px;
+    font-size: 12px;
+  }
+  #finder,
+  #terminal {
+    width: min(92vw, 560px);
+    max-height: 88vh;
+    background: #101a24f7;
+    border: 1px solid #ffffff30;
+    border-top: 3px solid #ffb144;
+    padding: 22px;
+    color: #fff;
+  }
+  #finder h2,
+  #terminal h2 {
+    margin: 0 0 15px;
+    line-height: 1.2;
+  }
+  #finder input,
+  #terminal input {
+    background: #080f16;
+    border: 1px solid #495460;
+    color: white;
+    padding: 12px;
+    font-size: 16px;
+    width: 100%;
+  }
+  #finder button,
+  #terminal button {
+    padding: 10px;
+    font-size: 12px;
+  }
+  #finder button {
+    width: 100%;
+    margin-top: 8px;
+  }
+  #finder button:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+  #newMatch button {
+    background: #ffb044;
+    color: #101821;
+  }
+  #matchList button {
+    text-align: left;
+  }
+  #matchList button:hover {
+    color: #ffb044;
+  }
+  #terminal {
+    margin: 5vh auto;
+    font-family: monospace;
+  }
+  #terminal pre {
+    font-size: 14px;
+    color: #abe6d2;
+    white-space: pre-wrap;
+    overflow: auto;
+    max-height: 36vh;
+    line-height: 1.5;
+  }
+  #terminal form {
+    display: flex;
+    gap: 6px;
+  }
+  #terminal input {
+    font: 16px monospace;
+  }
+  #fpsView {
+    position: absolute;
+    right: 2%;
+    bottom: 3%;
+    color: #aeffcf;
+    font: 14px monospace;
+    background: #0a121dbb;
+    padding: 6px;
+    pointer-events: none;
+  }
+  #menu footer button {
+    padding: 10px;
+    font-size: 12px;
+  }
+  #menu main {
+    max-height: 76vh;
+    overflow: auto;
+    scrollbar-width: thin;
+  }
+  #menu h1 {
+    font-size: min(9vw, 11vh, 98px);
+    margin: 1vh 0 2vh;
+  }
+  #menu #go,
+  #teams button {
+    padding: 14px;
+  }
+  #menu #rulesHint {
+    margin: 7px 0 11px;
+  }
+  @media (max-height: 580px) {
+    #menu main {
+      max-height: none;
+      position: relative;
+      transform: none;
+      top: 0;
+      margin: 8px 0;
+    }
+    #menu footer {
+      position: relative;
+      height: 52px;
+    }
+    #menu #go,
+    #menu #teams button,
+    #menu #serverButtons button {
+      padding: 7px;
+    }
+    #mapCards {
+      margin: 6px 0;
+    }
+    #menu h1 {
+      font-size: 8vh;
+    }
+  }
+</style>
+<dialog id="finder">
+  <h2 id="finderTitle"></h2>
+  <form id="newMatch">
+    <div id="matchInfo"></div>
+    <input
+      id="roomName"
+      required
+      maxlength="16"
+      placeholder="Название сервера"
+      aria-label="Название сервера"
+    /><button>СОЗДАТЬ И ВОЙТИ</button>
+  </form>
+  <div id="matchList"></div>
+  <button id="closeFinder">Назад</button>
+</dialog>
+<dialog id="terminal">
+  <h2>RIFT　/　Консоль</h2>
+  <pre id="lines">help — справка　·　Esc — закрыть</pre>
+  <form id="commandForm">
+    <input
+      id="cmd"
+      autocomplete="off"
+      maxlength="80"
+      spellcheck="false"
+      aria-label="Команда"
+    /><button>↵</button>
+  </form>
+</dialog>
+<div id="fpsView" hidden></div>
+<dialog id="pauseBox" aria-labelledby="pauseTitle">
+  <small id="pauseRound"></small>
+  <h2 id="pauseTitle">ПАУЗА</h2>
+  <div id="pauseNote" aria-live="polite"></div>
+  <button id="resumeGame" autofocus>▶　 ПРОДОЛЖИТЬ</button>
+  <label for="soundLevel">Громкость <output id="soundValue"></output></label
+  ><input type="range" min="0" max="100" value="100" id="soundLevel" />
+  <label for="mouseRate"
+    >Чувствительность мыши <output id="mouseValue"></output></label
+  ><input type="range" min="25" max="250" step="5" value="100" id="mouseRate" />
+  <label>Экономичная графика <input type="checkbox" id="ecoSetting" /></label>
+  <label for="resolution">Масштаб графики <output id="resLabel"></output></label
+  ><input
+    id="resolution"
+    type="range"
+    min="50"
+    max="100"
+    step="5"
+    value="100"
+  />
+  <label for="field">Угол обзора <output id="fieldLabel"></output></label
+  ><input id="field" type="range" min="60" max="105" value="76" />
+  <label>Показывать FPS<input id="fpsOn" type="checkbox" /></label>
+  <div class="pair">
+    <button id="pauseHelp">Управление</button
+    ><button id="leaveMatch">В главное меню</button>
+  </div>
+</dialog>
+<dialog id="helpBox">
+  Ё / F1 — консоль<br />WASD — движение · Пробел — прыжок<br />Мышь — обзор ·
+  ЛКМ — огонь · R — перезарядка<br />Удерживайте E 3 секунды на A/B для
+  установки<br />или рядом с зарядом для обезвреживания.<br />Esc / P — меню
+  паузы · M — выйти в меню<br />B — закупка · 1/2 — смена · Tab — счёт · Q —
+  карта<br />Shift — тихий шаг · C — присесть · F — качество<br />3 — клинок · 4
+  — импульс · 5 — модуль<br />G — сброс · E — подбор · ПКМ — оптика «Зенита»<br />←
+  / → — сменить союзника при наблюдении<br />I — удерживайте для осмотра
+  предмета<br />W + Пробел у ящика — перелезть · W + C — подкат<br />В воздухе у
+  стены нажмите Пробел ещё раз для отскока.<br /><button
+    onclick="helpBox.close()"
+  >
+    Закрыть
+  </button>
+</dialog>
+<style>
+  #panel,
+  #log {
+    position: absolute;
+    background: #10171eee;
+    white-space: pre;
+    line-height: 2;
+    padding: 14px 24px;
+    pointer-events: none;
+    border-left: 3px solid orange;
+  }
+  #panel {
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    font: bold 16px/2 monospace;
+    z-index: 2;
+  }
+  #log {
+    right: 2%;
+    top: 3%;
+    font-size: 12px;
+  }
+  #log:empty,
+  #panel:empty {
+    display: none;
+  }
+  #stats {
+    font-size: clamp(11px, 1.25vw, 16px);
+    left: 2%;
+    bottom: 3%;
+    padding: 11px 15px;
+    border-left: 3px solid #ffaf44;
+    background: linear-gradient(90deg, #0d171ef0, #0d171eaf);
+  }
+  #stats:empty,
+  #hud:empty {
+    display: none;
+  }
+  #radar {
+    width: clamp(90px, 21vmin, 165px);
+    border-radius: 6px;
+  }
+  #hud {
+    background: #10181ed9;
+    font-size: clamp(12px, 1.4vw, 18px);
+    padding: 9px 19px;
+    border-bottom: 2px solid #f4ae49;
+    white-space: pre-line;
+  }
+</style>
+<style>
+  #store {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: min(94vw, 620px);
+    max-height: 94vh;
+    overflow: auto;
+    padding: clamp(12px, 2.5vh, 24px);
+    background: linear-gradient(130deg, #192732fc, #0b1219fa);
+    box-shadow: 0 20px 100px #0009;
+    border-top: 3px solid #ffb248;
+    z-index: 2;
+  }
+  #storeTop,
+  #storeBottom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  #storeTop {
+    font-size: clamp(15px, 3vh, 24px);
+    font-weight: 900;
+    letter-spacing: 1px;
+  }
+  #wallet {
+    color: #a7ddad;
+  }
+  #countdown {
+    font-size: 13px;
+    color: #ffb248;
+  }
+  #choices {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 7px;
+    margin: 2vh 0;
+  }
+  #choices button {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 5px 9px;
+    background: #ffffff08;
+    border: 1px solid #ffffff21;
+    align-items: center;
+    text-align: left;
+    letter-spacing: 0;
+    font-size: clamp(11px, 1.7vh, 15px);
+    padding: clamp(7px, 1.6vh, 15px) 10px;
+    color: white;
+  }
+  #choices canvas {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    width: clamp(56px, 8vw, 100px);
+    border-radius: 5px;
+  }
+  #choices button:has(canvas) {
+    grid-template-columns: auto auto 1fr auto;
+  }
+  #choices button:has(canvas) em {
+    grid-column: 4;
+  }
+  @media (min-width: 760px) {
+    #store {
+      width: min(96vw, 960px);
+    }
+    #choices {
+      grid-template-columns: repeat(3, 1fr);
+    }
+    #choices canvas {
+      width: clamp(45px, 6vw, 84px);
+    }
+  }
+  #choices button:not(:disabled):hover {
+    border-color: #ffb248;
+    background: #ffb2481a;
+  }
+  #choices button:disabled {
+    opacity: 0.57;
+    cursor: default;
+  }
+  #choices kbd {
+    grid-row: span 2;
+    background: #ffffff19;
+    border-radius: 3px;
+    padding: 6px 8px;
+    color: #d4dce0;
+  }
+  #choices em {
+    color: #ffbf62;
+    font-style: normal;
+    grid-column: 3;
+    grid-row: 1 / span 2;
+    font-size: 12px;
+  }
+  #choices span {
+    color: #9cacb6;
+    font-size: 10px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+  #storeBottom {
+    color: #b6bfc6;
+    font-size: 12px;
+  }
+  #ready {
+    background: #ffae36;
+    color: #111b22;
+    padding: 10px 18px;
+    font-size: 12px;
+  }
+  #watching {
+    position: absolute;
+    bottom: 15%;
+    left: 50%;
+    transform: translateX(-50%);
+    color: #adeaff;
+    background: #0d171eed;
+    padding: 10px 20px;
+    border-bottom: 2px solid #65d5ec;
+    white-space: nowrap;
+  }
+  #watching:empty {
+    display: none;
+  }
+  @media (max-width: 560px) {
+    #choices {
+      grid-template-columns: 1fr;
+    }
+    #storeBottom {
+      flex-wrap: wrap;
+    }
+  }
+</style>
+<section id="store" hidden>
+  <div id="storeTop">
+    ЗАКУПКА <span id="countdown"></span><b id="wallet"></b>
+  </div>
+  <div id="choices"></div>
+  <div id="storeBottom">
+    Выберите мышью или клавишами 1–9, 0, −<button id="ready">ГОТОВО　 B</button>
+  </div>
+</section>
+<div id="watching"></div>
+<div id="panel"></div>
+<div id="log"></div>
+<div id="hud"></div>
+<style>
+  #cross.scope {
+    width: 70vmin;
+    height: 70vmin;
+    border: 3px solid #101010;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    box-shadow: 0 0 0 120vmax #000e;
+    pointer-events: none;
+  }
+  #panel {
+    max-height: 95vh;
+    overflow: auto;
+    font-size: clamp(11px, 2vh, 16px);
+  }
+</style>
+<div id="cross">+</div>
+<div id="stats"></div>
+<style>
+  #radar.expanded {
+    width: 70vmin;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 1;
+    box-shadow: 0 0 0 100vmax #08101c88;
+    pointer-events: none;
+  }</style
+><canvas id="radar" width="160" height="160"></canvas>
+<style>
+  #showroom {
+    --accent: #ffab38;
+    --glow: #73452d;
+    padding: 0;
+    width: min(88vw, 780px);
+    height: min(85vh, 570px);
+    overflow: hidden;
+    background:
+      radial-gradient(ellipse at 68% 46%, var(--glow), transparent 57%), #0c141a;
+    color: white;
+    border: 1px solid #ffffff38;
+  }
+  #showroom[data-blue="1"] {
+    --accent: #7cd6ff;
+    --glow: #224e6d;
+  }
+  #showroom canvas {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 61%;
+    height: 100%;
+    cursor: grab;
+    touch-action: none;
+  }
+  #showroom canvas:active {
+    cursor: grabbing;
+  }
+  #showroom article {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    left: 5%;
+    width: 34%;
+  }
+  #showroom h2 {
+    font: italic 1000 clamp(22px, 4.6vw, 46px)/1 Arial;
+    letter-spacing: -0.06em;
+    margin: 16px 0 28px;
+  }
+  #showroom small {
+    color: var(--accent);
+    letter-spacing: 2px;
+    font-size: 10px;
+  }
+  #showroom button {
+    padding: 12px 10px;
+    font-size: 12px;
+    display: block;
+    width: 100%;
+    margin: 5px 0;
+  }
+  #showroom button.active {
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+  #showroom button[data-zoom] {
+    margin-top: 20px;
+  }
+  #showroom label {
+    position: absolute;
+    pointer-events: none;
+    bottom: 2%;
+    right: 0;
+    width: 61%;
+    text-align: center;
+    font-size: 10px;
+    letter-spacing: 1px;
+    color: #c8cdcf;
+  }
+  #showroom #exitView {
+    position: absolute;
+    top: 8px;
+    right: 14px;
+    width: 42px;
+    font-size: 16px;
+  }
+  @media (max-height: 480px) {
+    #showroom button {
+      padding: 6px;
+    }
+    #showroom h2 {
+      margin: 6px 0;
+    }
+    #showroom button[data-zoom] {
+      margin-top: 8px;
+    }
+  }
+</style>
+<dialog id="showroom" aria-label="Просмотр персонажей">
+  <canvas></canvas>
+  <article>
+    <small>RIFT　/　БОЙЦЫ</small>
+    <h2>СИРОККО</h2>
+    <button data-faction>◈　Атака</button><button data-faction>⬡　Защита</button
+    ><button data-zoom>Приблизить</button><button data-pose>Стойка</button
+    ><button data-item title="Следующий предмет">Вектор →</button>
+  </article>
+  <label>↔　ВРАЩАЙТЕ МЫШЬЮ</label
+  ><button
+    id="exitView"
+    aria-label="Закрыть"
+    onclick="this.parentElement.close()"
+  >
+    ✕
+  </button>
+</dialog>
+<script type="importmap">
+  { "imports": { "three": "./three.module.js" } }
+</script>
+<script type="module" src="play.js"></script>
